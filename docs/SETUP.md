@@ -74,6 +74,7 @@ homeview-ctl portscan               # outside check now
 homeview-ctl portscan-diff          # what changed since the previous one
 homeview-ctl vulnscan --dry-run     # targets and templates, sends nothing
 homeview-ctl alerts --dry-run       # what would be pushed now
+homeview-ctl devices                # who is on the network, new ones first
 journalctl -u homeview -f
 ```
 

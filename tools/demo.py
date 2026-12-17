@@ -27,6 +27,7 @@ os.environ.setdefault("BIND", "127.0.0.1")
 
 import apps  # noqa: E402
 import intel  # noqa: E402
+import lanwatch  # noqa: E402
 import server  # noqa: E402
 import surface  # noqa: E402
 
@@ -161,6 +162,19 @@ def surface_run(layout, ha_updates=None, force_scan=False):
             "cloudflare": {"configured": False, "errors": [], "zones": {}, "tunnels": []}, "ct_unlisted": unlisted, "ct_checked": NOW}
 
 
+def network() -> dict:
+    """A made-up result of the scheduled LAN scan, through the real bookkeeping."""
+    cfg = {**lanwatch.DEFAULTS, "networks": ["10.0.0.0/24"], "alert": True, "names": {"10.0.0.70": "Living room TV"}}
+    state = {"nets": {}, "devices": {}, "last": None}
+    old = {f"10.0.0.{i}": f"02:00:00:00:00:{i:02x}" for i in (1, 2, 3, 11, 12, 30, 40, 52, 70, 71, 72)}
+    lanwatch.fold(state, old, cfg["networks"], cfg, NOW - 9 * 86400)
+    lanwatch.fold(state, {**old, "10.0.0.83": "02:00:00:00:00:53"}, cfg["networks"], cfg, NOW - 7200)
+    lanwatch.fold(state, {k: v for k, v in old.items() if k != "10.0.0.72"} | {"10.0.0.83": "02:00:00:00:00:53"}, cfg["networks"], cfg, NOW - 300)
+    for ip, name, hint in (("10.0.0.71", "office-printer", "printer"), ("10.0.0.72", "", "iPhone or iPad"), ("10.0.0.83", "", "web page on port 80")):
+        next(d for d in state["devices"].values() if d["ip"] == ip).update(name=name, hint=hint)
+    return lanwatch.view(state, cfg, lanwatch.map_ips(server.LAYOUT["lab"]["nodes"]), NOW)
+
+
 def write_files() -> None:
     rule, days = "Allow Plex", [time.strftime("%Y-%m-%d", time.localtime(NOW - i * 86400)) for i in range(7)]
     with open(os.environ["FW_FILE"], "w", encoding="utf-8") as fh:
@@ -181,6 +195,8 @@ def main() -> None:
     server.tcp_alive = lambda *_: True
     surface.run, surface._get, apps._get, intel._get = surface_run, no_network, no_network, no_network
     server.LAYOUT["surface"]["apps"] = {}              # the Seerr / Plex watch asks real services, so it stays out of the demo
+    lanwatch.loop = lambda *_: None
+    lanwatch.VIEW.update(network())
     write_files()
     server.main()
 

@@ -146,6 +146,22 @@ def push_new(findings: list[dict]) -> None:
         STATUS["last_error"] = f"can't save alert state: {e}"[:160]
 
 
+def notify(title: str, message: str, tag: str) -> bool:
+    """One push outside the findings (a new device on the network). The caller remembers what was sent."""
+    if not URL:
+        return False
+    try:
+        _post(title, message, tag)
+    except Exception as e:  # noqa: BLE001 - the caller tries again next pass
+        STATUS["last_error"] = str(e)[:160]
+        _log("failed", tag, {"title": title, "sev": ""}, str(e))
+        return False
+    STATUS["sent"] += 1
+    STATUS["last_sent"] = title
+    _log("sent", tag, {"title": title, "sev": ""})
+    return True
+
+
 def _cli() -> int:
     args = sys.argv[1:]
     if "--test" in args:

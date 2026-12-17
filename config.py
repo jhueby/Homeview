@@ -10,6 +10,8 @@ import os
 import sys
 from pathlib import Path
 
+import lanwatch
+
 HERE = Path(__file__).resolve().parent
 
 # surface.settings: thresholds and switches, with their defaults
@@ -134,6 +136,7 @@ def check(d: dict) -> tuple[list[str], list[str]]:
     for link in lab["links"]:
         if len(link) != 3 or not {link[0], link[1]} <= ids:
             err.append(f"lab.links {link}: must be [node id, node id, kind] with existing nodes")
+    err += lanwatch.check(lab)
     unknown = set(lab["queries"]) - set(QUERIES)
     if unknown:
         err.append(f"lab.queries: unknown {', '.join(sorted(unknown))}")
@@ -173,6 +176,7 @@ def describe(d: dict) -> list[str]:
         on(env("CF_RO_TOKEN") and env("CF_ACCOUNT_ID"), "Cloudflare config checks", "deploy/create_ro_token.py"),
         on(env("ALERT_URL"), "Phone / chat alerts", "ALERT_URL"),
         on(d["lab"]["nodes"], f"Lab tab: {len(d['lab']['nodes'])} node(s)", "lab.nodes is empty"),
+        on(d["lab"].get("watch", {}).get("networks"), "New-device watch", "lab.watch.networks"),
         on(env("HA_TOKEN"), f"House tab: {len(d['house']['rooms'])} room(s)", "HA_URL + HA_TOKEN"),
         on((sf.get("apps") or {}).get("seerr"), "Seerr watch", "surface.apps.seerr"),
         on((sf.get("apps") or {}).get("plex"), "Plex watch", "surface.apps.plex"),

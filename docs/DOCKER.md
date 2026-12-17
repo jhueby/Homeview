@@ -48,6 +48,21 @@ Then create a tunnel, put its token in `docker/tunnel.env` as `TUNNEL_TOKEN=...`
 `deploy/logins/login-sources.json`, edit it, and uncomment its line in `compose.yaml`. Docker may show every sender as the bridge address, so limit who can
 reach the port in your firewall.
 
+## Seeing hardware addresses
+
+The new-device watch ([`lab.watch`](CONFIGURATION.md#watch-new-devices)) works in the default setup, but can only tell devices apart by IP address. On a Linux Docker host you can
+put Homeview on the host's network instead. Create `compose.override.yaml` (needs Compose 2.24+):
+
+```yaml
+services:
+  homeview:
+    network_mode: host
+    ports: !reset []
+```
+
+`HOMEVIEW_BIND` and `HOMEVIEW_PORT` then no longer apply; the page is on port 8095 of every address the host has. The tunnel reaches it as `http://host.docker.internal:8095` if you
+give the `tunnel` service the same `extra_hosts` line that `homeview` has in `compose.yaml`.
+
 ## Control tool
 
 ```sh

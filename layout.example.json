@@ -20,6 +20,7 @@
   ]
  },
  "lab": {
+  "watch": {"networks": [], "minutes": 30, "alert": false, "names": {"10.0.0.70": "Living room TV"}},
   "queries": {
    "wan_rtt": "1000 * avg(probe_duration_seconds{job=\"blackbox\"})",
    "wan_loss": "1 - avg(avg_over_time(probe_success{job=\"blackbox\"}[5m]))"

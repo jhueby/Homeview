@@ -32,10 +32,11 @@ python tools/demo.py      # then open http://127.0.0.1:8095/
 - **Known vulnerabilities**: an optional weekly [Nuclei](https://github.com/projectdiscovery/nuclei) scan of your own targets. Severity goes up for
   things reachable from the internet, on CISA's exploited list (KEV), or likely to be exploited (EPSS).
 - **Waiting updates**, ranked higher on machines that face the internet.
+- **New devices on your LAN** (optional): a light scan on a schedule lists anything that wasn't there before on the Lab tab, and can push it to your phone.
 - **Optional extras**: what a Palo Alto firewall lets in and who is knocking, failed logins from any device that sends syslog, and a closer
   watch on a public Seerr or Plex.
 
-New high-severity findings can go to your phone through Home Assistant, ntfy, Discord, Slack or any webhook.
+New high-severity findings and new devices can go to your phone through Home Assistant, ntfy, Discord, Slack or any webhook.
 
 ## Get started
 

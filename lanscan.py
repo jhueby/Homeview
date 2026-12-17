@@ -1,12 +1,12 @@
 """What is on your LAN: addresses that answer, their names, and the web consoles Homeview recognises.
 
-    python tools/lanscan.py                       the /24 this computer is on
-    python tools/lanscan.py 10.0.0.0/24 10.0.30.0/24
+    python lanscan.py                       the /24 this computer is on
+    python lanscan.py 10.0.0.0/24 10.0.30.0/24
 
 Only private IPv4 networks, at most 1024 addresses each. It opens ordinary TCP connections to a short list of ports and
 sends one "GET /" to web ports (two if the first one redirects). No logins, no exploits, nothing is changed. Printers stay
 out of it: port 9100 is never touched, because many print whatever arrives there. tools/discover.py --scan turns the result
-into Lab tab boxes."""
+into Lab tab boxes; lanwatch.py runs the first half on a schedule to notice new devices."""
 from __future__ import annotations
 
 import http.client
@@ -19,8 +19,7 @@ import sys
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import fingerprint  # noqa: E402
+import fingerprint
 
 WEB = {80: "http", 81: "http", 443: "https", 1880: "http", 2283: "http", 3000: "http", 3001: "http", 5000: "http", 5001: "https",
        5055: "http", 7878: "http", 8006: "https", 8080: "http", 8081: "http", 8096: "http", 8123: "http", 8443: "https",
@@ -68,25 +67,30 @@ def own_ip() -> str | None:
             return None
 
 
+def parse_networks(args: list[str]) -> list[ipaddress.IPv4Network]:
+    """ValueError unless every one is private, IPv4 and small."""
+    out = []
+    for a in args:
+        n = ipaddress.ip_network(a, strict=False)
+        if n.version != 4 or not n.is_private:
+            raise ValueError(f"{n} is not a private IPv4 network. This only scans your own LAN")
+        if n.num_addresses > MAX_ADDRESSES:
+            raise ValueError(f"{n} has {n.num_addresses} addresses; the most at once is {MAX_ADDRESSES} (a /22)")
+        out.append(n)
+    return out
+
+
 def networks(args: list[str]) -> list[ipaddress.IPv4Network]:
-    """The networks to look at, or stop: private, IPv4 and small only."""
+    """The networks named on the command line (default: the /24 this computer is on), or stop."""
     if not args:
         me = own_ip()
         if not me:
             sys.exit("no network connection found; name a network, such as 10.0.0.0/24")
         args = [f"{me}/24"]
-    out = []
-    for a in args:
-        try:
-            n = ipaddress.ip_network(a, strict=False)
-        except ValueError as e:
-            sys.exit(str(e))
-        if n.version != 4 or not n.is_private:
-            sys.exit(f"{n} is not a private IPv4 network. This only scans your own LAN")
-        if n.num_addresses > MAX_ADDRESSES:
-            sys.exit(f"{n} has {n.num_addresses} addresses; the most at once is {MAX_ADDRESSES} (a /22)")
-        out.append(n)
-    return out
+    try:
+        return parse_networks(args)
+    except ValueError as e:
+        sys.exit(str(e))
 
 
 def _cmd(*argv: str) -> str:
@@ -207,22 +211,44 @@ def summarise(d: dict, gw: str | None) -> dict:
     return d
 
 
-def scan(nets: list[ipaddress.IPv4Network], say=lambda s: None) -> list[dict]:
-    ips = [str(i) for n in nets for i in n.hosts()]
+def find(nets: list[ipaddress.IPv4Network], workers: int = 128) -> dict[str, str | None]:
+    """{ip: hardware address, or None where it can't be seen} for everything that is there."""
+    out: dict = {}
+    with ThreadPoolExecutor(workers) as ex:
+        for net in nets:
+            ips = [str(i) for i in net.hosts()]
+            heard, macs = {}, {}
+            for at in range(0, len(ips), 64):                 # the neighbour table is small and forgets: read it as we go
+                part = ips[at:at + 64]
+                pairs = [(i, p) for i in part for p in ALIVE]
+                for (i, _), r in zip(pairs, ex.map(lambda a: probe(*a), pairs)):
+                    if r:
+                        heard.setdefault(i, set()).add(r)
+                macs.update({i: m for i, m in neighbours().items() if i in part})     # also devices with every port closed
+            refused = {i for i, r in heard.items() if r == {"refused"} and i not in macs}
+            if len(ips) >= 8 and len(refused) > len(ips) // 2:
+                heard = {i: r for i, r in heard.items() if i not in refused}          # a router answering for empty addresses
+            out.update({i: macs.get(i) for i in sorted({*heard, *macs}, key=ipaddress.ip_address)})
+    return out
+
+
+def inspect(ips: list[str], macs: dict[str, str | None], workers: int = 128) -> list[dict]:
+    """Ask each address what it is."""
     gw = gateway()
-    with ThreadPoolExecutor(128) as ex:
-        say(f"looking for devices in {', '.join(map(str, nets))}")
-        pairs = [(i, p) for i in ips for p in ALIVE]
-        alive = {i for (i, _), r in zip(pairs, ex.map(lambda a: probe(*a), pairs)) if r}
-        macs = neighbours()                                   # knows devices on this network that keep every port closed
-        found = sorted(alive | (set(macs) & set(ips)), key=ipaddress.ip_address)
-        say(f"{len(found)} found; checking what they run")
-        pairs = [(i, p) for i in found for p in (*WEB, *OTHER)]
+    with ThreadPoolExecutor(workers) as ex:
+        pairs = [(i, p) for i in ips for p in (*WEB, *OTHER)]
         open_ = [a for a, r in zip(pairs, ex.map(lambda a: probe(*a), pairs)) if r == "open"]
         pages = list(ex.map(lambda a: (a[0], web(*a)), [a for a in open_ if a[1] in WEB]))
-        names = dict(zip(found, ex.map(name_of, found)))
+        names = dict(zip(ips, ex.map(name_of, ips)))
     return [summarise({"ip": i, "mac": macs.get(i), "name": names[i], "ports": sorted(p for h, p in open_ if h == i),
-                       "web": [w for h, w in pages if h == i]}, gw) for i in found]
+                       "web": [w for h, w in pages if h == i]}, gw) for i in ips]
+
+
+def scan(nets: list[ipaddress.IPv4Network], say=lambda s: None) -> list[dict]:
+    say(f"looking for devices in {', '.join(map(str, nets))}")
+    found = find(nets)
+    say(f"{len(found)} found; checking what they run")
+    return inspect(list(found), found)
 
 
 def main() -> None:

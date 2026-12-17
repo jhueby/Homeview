@@ -32,6 +32,7 @@ import apps
 import config
 import haws
 import intel
+import lanwatch
 import updates
 
 HERE = Path(__file__).resolve().parent
@@ -524,7 +525,7 @@ def build_lab(states: dict) -> dict:
     if scan:
         scan_info.update({k: scan[k] for k in ("last_run", "targets", "total", "external", "forwards", "other", "intel",
                                                 "manifest")})
-    return {"nodes": nodes, "links": cfg["links"], "scan": scan_info}
+    return {"nodes": nodes, "links": cfg["links"], "scan": scan_info, "network": dict(lanwatch.VIEW) or None}
 
 
 PROBES: dict = {}
@@ -690,7 +691,7 @@ def redact(obj, external: bool):
     if not external:
         return obj
     if isinstance(obj, dict):
-        out = {k: redact(v, external) for k, v in obj.items() if k not in ("ip", "instance", "probe", "origin", "at", "facts")}
+        out = {k: redact(v, external) for k, v in obj.items() if k not in ("ip", "mac", "instance", "probe", "origin", "at", "facts")}
         portals = obj.get("links")
         if isinstance(portals, list) and portals and isinstance(portals[0], dict):
             # a device's management portals (not the map's [a, b, kind] connections, which share the key):
@@ -785,6 +786,7 @@ def main():
     threading.Thread(target=poll_loop, daemon=True).start()
     threading.Thread(target=probe_loop, daemon=True).start()
     threading.Thread(target=surface_loop, daemon=True).start()
+    threading.Thread(target=lanwatch.loop, args=(LAYOUT["lab"], alerts.notify), daemon=True).start()
     bind, port = os.environ.get("BIND", "0.0.0.0"), int(os.environ.get("PORT", "8095"))
     srv = ThreadingHTTPServer((bind, port), Handler)
     srv.daemon_threads = True

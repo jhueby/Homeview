@@ -22,7 +22,7 @@ To preview the drawing of your own file with made-up readings: `LAYOUT=layout.js
 With an existing `layout.json`, `python tools/discover.py --missing --scan` changes nothing and prints what the file lacks, including devices it couldn't identify. Run it now and
 then to catch new ones.
 
-The scan (`tools/lanscan.py`, also usable alone) covers private IPv4 networks of up to 1024 addresses. It opens TCP connections to about 35 common ports and sends `GET /` to
+The scan (`python lanscan.py` runs it alone) covers private IPv4 networks of up to 1024 addresses. It opens TCP connections to about 35 common ports and sends `GET /` to
 web ports. It never touches port 9100, because many printers print whatever arrives there. Phones, TVs and other unrecognised devices are listed but not drawn. Devices with every
 port closed only show up on the network you run it from. Run it on your workstation, not in the container, which sits on Docker's own network.
 
@@ -104,6 +104,33 @@ Defaults are at the top of `config.py`.
 | `plex_up`, `plex_sessions`, `plex_transcoding`, `plex_bandwidth`, `plex_gpu`, `plex_gpu_temp` | 1/0, counts, kb/s, %, °C |
 | `synology_up`, `synology_degraded`, `synology_volumes` | 1/0, 1/0, used share (0 to 1) per `volume` |
 | `zfs_state`, `zfs_used` | one series per `pool`, with a `node` label equal to the host's label; `zfs_state` also has a `state` label, `zfs_used` is 0 to 1 |
+
+### `watch`: new devices
+
+With `networks` set, Homeview looks at your LAN on a schedule. The Lab tab then lists devices that weren't there before, and can push each one to your phone once.
+
+```json
+"watch": {"networks": ["10.0.0.0/24"], "alert": true, "names": {"10.0.0.70": "Living room TV"}}
+```
+
+| Key | Default | |
+|---|---|---|
+| `networks` | [] (off) | private IPv4 networks, up to 1024 addresses each |
+| `minutes` | 30 | time between passes |
+| `learn_hours` | 24 | after a network is added, everything found counts as known |
+| `new_days` | 7 | how long a new device stays listed; 0 keeps it until you accept it |
+| `alert` | false | push new devices through [`ALERT_URL`](#alerts) |
+| `names` | {} | hardware or IP address to a name. A named device is never new |
+
+A device stops being new when it is on the map, named, or accepted with `homeview-ctl accept ADDRESS` (or `all`). `homeview-ctl devices` lists everyone, `homeview-ctl netscan`
+scans now.
+
+Each pass tries 8 common ports per address; only devices not seen before (or not asked for a week) get the full look described in [Drafting it](#drafting-it). Intrusion
+detection on your network may report it as a port scan. Devices are told apart by hardware address, with two catches:
+
+- **Phones** use a made-up hardware address per network, and some change it now and then. Such a phone then looks new.
+- **Other subnets, and Docker's default network**, hide hardware addresses. Devices are then told apart by IP address, so a changed DHCP lease looks like a new device, and
+  ones with every port closed aren't seen. [Docker: seeing hardware addresses](DOCKER.md#seeing-hardware-addresses).
 
 ## `surface`
 

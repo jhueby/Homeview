@@ -161,6 +161,8 @@ function renderChips() {
     const live = lab.nodes.filter((n) => ["up", "warn", "down"].includes(n.status));
     const bad = live.filter((n) => n.status === "down").length, warn = live.filter((n) => n.status === "warn").length;
     out.push(`<span class="chip click" data-go="lab"><span class="sd" style="background:var(--${bad ? "down" : warn ? "warn" : "up"})"></span>Lab <b>${live.length - bad}/${live.length}</b> up</span>`);
+    const fresh = (S.data.lab.network?.devices || []).filter((d) => d.new).length;
+    if (fresh) out.push(`<span class="chip click" data-go="lab" title="First seen on the network recently"><span class="sd" style="background:var(--warn)"></span>New on network <b>${fresh}</b></span>`);
   }
   const upd = (lab?.nodes || []).filter((n) => n.updates?.pending);
   if (upd.length) {
@@ -681,6 +683,7 @@ function labOverview(lab) {
   let top = `<h2>Home lab</h2><div class="sub">${live.length - lab.nodes.filter((n) => n.status === "down").length} of ${live.length} watched systems up · hover to trace, click for details</div>`;
   top += `<h3>Needs attention</h3>` + (bad.length ? bad.map((n) => `<div class="row" data-node="${esc(n.id)}" style="cursor:pointer"><span class="name">${esc(n.label)}</span><span class="pill ${n.status}">${esc(statusText(n.status))}</span></div>`).join("")
     : `<div class="hint">Everything that reports is up.</div>`);
+  top += networkSection(lab.network);
   top += `<h3>Hypervisors</h3>` + hosts.map((n) => {
     const m = n.metrics || {};
     return `<div class="row" data-node="${esc(n.id)}" style="cursor:pointer"><span class="name">${esc(n.label)}</span>
@@ -709,6 +712,23 @@ function labOverview(lab) {
   const off = lab.nodes.filter((n) => n.status === "off");
   if (off.length) top += `<h3>Powered off</h3><div class="hint">${off.map((n) => esc(n.label)).join(", ")}</div>`;
   return { top };
+}
+
+// lab.network: the scheduled LAN scan (lanwatch.py). Outside viewers get no addresses.
+function networkSection(net) {
+  if (!net) return "";
+  const at = (t) => new Date(t * 1000).toISOString();
+  const row = (d) => `<div class="row"><span class="name">${esc(d.name || "Unnamed device")}${d.hint ? `<br><small class="hint">${esc(d.hint)}</small>` : ""}</span>
+    ${d.new ? `<span class="pill warn">new · ${ago(at(d.first))}</span>` : ""}<span class="meta">${esc(d.ip || "")}${d.online ? "" : ` · seen ${ago(at(d.last))}`}</span></div>`;
+  const fresh = net.devices.filter((d) => d.new), rest = net.devices.filter((d) => !d.new);
+  let h = `<h3>On the network</h3>`;
+  if (net.error) h += `<div class="hint">The last scan failed: ${esc(net.error)}</div>`;
+  if (!net.last) return h + `<div class="hint">The first scan is running.</div>`;
+  h += `<div class="hint" style="margin-bottom:6px">${net.online} devices answering · checked ${ago(at(net.last))}${net.alert ? " · new ones are pushed to your phone" : ""}</div>`;
+  if (net.learning_until) h += `<div class="hint" style="margin-bottom:6px">Learning what belongs here until ${new Date(net.learning_until * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}. Anything that first appears after that is listed as new.</div>`;
+  h += fresh.length ? fresh.map(row).join("") : net.learning_until ? "" : `<div class="hint">Nothing new.</div>`;
+  if (rest.length) h += `<button class="toggle" data-netall="1">${S.netAll ? "Hide" : "Show"} ${rest.length} known devices that aren't on the map</button>` + (S.netAll ? rest.map(row).join("") : "");
+  return h;
 }
 
 // ------------------------------------------------------------------------------------ charts
@@ -777,11 +797,12 @@ function drawChart(c, cfg, data) {
 
 // ------------------------------------------------------------------------------------ events
 document.addEventListener("click", (ev) => {
-  const t = ev.target.closest("[data-back],[data-shost],[data-allports],[data-fwdscan],[data-tab],[data-hours],[data-guest],[data-stopped],[data-node],[data-go],[data-tabgo]");
+  const t = ev.target.closest("[data-back],[data-shost],[data-allports],[data-netall],[data-fwdscan],[data-tab],[data-hours],[data-guest],[data-stopped],[data-node],[data-go],[data-tabgo]");
   if (!t) return;
   if (t.dataset.back !== undefined) return select(S.tab, null);
   if (t.dataset.shost) return select("surface", t.dataset.shost);
   if (t.dataset.allports) { S.allPorts = !S.allPorts; return render(); }
+  if (t.dataset.netall) { S.netAll = !S.netAll; return render(); }
   if (t.dataset.fwdscan) { S.fwdScan = S.fwdScan === t.dataset.fwdscan ? null : t.dataset.fwdscan; return render(); }
   if (t.dataset.tab) return setTab(t.dataset.tab);
   if (t.dataset.hours) { S.hours = Number(t.dataset.hours); return render(); }

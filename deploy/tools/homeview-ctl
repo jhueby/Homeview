@@ -9,6 +9,9 @@
   homeview-ctl vulnscan --dry-run     the exact plan (targets, tags, steps, template counts); sends nothing
   homeview-ctl vulnscan --only STEP   one step (broad-lan, broad-internet, tech)
   homeview-ctl vulnruns               every kept run with its status, versions and per-step result
+  homeview-ctl devices                who is on the network (lab.watch), new ones first
+  homeview-ctl netscan                scan the network now, then list
+  homeview-ctl accept all|ADDRESS...  stop calling these devices new (IP or hardware address)
   homeview-ctl alerts [N]             the last N alert decisions (sent / failed / seeded / cleared ...)
   homeview-ctl alerts --dry-run       what would be pushed right now; sends nothing
   homeview-ctl test-alert             one real test push through Home Assistant to the phone
@@ -19,6 +22,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 HIST = Path("/var/lib/homeview-history")
@@ -126,6 +130,38 @@ def main(a):
             for s in m.get("steps", []):
                 print(f"    {s['name']:36} {s['status']:7} {s['seconds']:>5}s  {s['targets']} targets x "
                       f"{s['templates']} templates -> {s['findings']}")
+        return 0
+    if cmd in ("devices", "netscan", "accept"):
+        def net():
+            with urllib.request.urlopen(f"http://127.0.0.1:{os.environ.get('PORT', '8095')}/api/state", timeout=20) as r:
+                return (json.loads(r.read()).get("lab") or {}).get("network")
+        n = net()
+        if not n:
+            print("off: set lab.watch.networks in layout.json")
+            return 1
+        if cmd == "accept" and len(a) < 2:
+            print("accept what? 'all', or addresses from: homeview-ctl devices")
+            return 1
+        if cmd != "devices":
+            before = n["last"]
+            if cmd == "accept":
+                (HIST / "lan-accept").write_text(" ".join(a[1:]))
+                time.sleep(25)                             # picked up within 10 s, shown within another 10
+            else:
+                (HIST / "lan-run-now").touch()
+                print("scanning (a minute or two)...")
+                for _ in range(60):
+                    time.sleep(5)
+                    if net()["last"] != before:
+                        break
+                else:
+                    print("no result yet; try: homeview-ctl devices")
+                    return 1
+            n = net()
+        day = lambda t: time.strftime("%m-%d %H:%M", time.localtime(t))
+        print(f"{n['online']} answering, {n['total']} remembered" + (f", learning until {day(n['learning_until'])}" if n["learning_until"] else ""))
+        for d in n["devices"]:
+            print(f"{'NEW' if d['new'] else '':4}{d['ip']:16}{d['mac'] or '-':19}{d['name'][:24]:26}first {day(d['first'])}  last {day(d['last'])}  {d['hint']}")
         return 0
     if cmd == "alerts":
         if "--dry-run" in a:

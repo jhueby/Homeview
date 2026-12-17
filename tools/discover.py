@@ -30,6 +30,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, "deploy"), os.path.join(ROOT, "tools")]
 import config  # noqa: E402
 import haws  # noqa: E402
 import lanscan  # noqa: E402
+import lanwatch  # noqa: E402
 
 
 def env_files() -> dict:
@@ -295,8 +296,7 @@ def collect(env: dict, nets: list[str] | None) -> dict:
 def new_in(d: dict, house: dict, nodes: list[dict], hosts: list[dict], devices: list[dict]) -> dict:
     """What a loaded layout.json lacks. Lab boxes are compared by address or Prometheus instance, rooms by area."""
     areas = {a for r in d["house"]["rooms"] for a in r.get("areas", [])} | {r["id"] for r in d["house"]["rooms"]}
-    text = json.dumps(d["lab"]["nodes"])
-    ips = set(re.findall(r"\d+(?:\.\d+){3}", text))
+    ips = lanwatch.map_ips(d["lab"]["nodes"])
     inst, names = {n.get("instance") for n in d["lab"]["nodes"]}, {n["label"].lower() for n in d["lab"]["nodes"]}
     src = {n.get("source") for n in d["lab"]["nodes"]} | {"synology" for n in d["lab"]["nodes"] if n["kind"] == "nas"}
     on_map = lambda n: (n["ip"] in ips or n.get("instance") in inst - {None}) if n.get("ip") else (  # noqa: E731

@@ -50,10 +50,24 @@ jobs:
       - name: The login listener counts an attempt
         run: |
           docker compose --profile logins up -d logins && sleep 3
-          docker compose --profile logins ps --status running --services | grep -x logins
+          docker compose --profile logins exec -T logins python -c "
+          import socket
+          socket.socket(2, 2).sendto(b'<14>hvgp|t|portal-auth|login|failure|bob|198.51.100.4|NL|portal|bad password|LDAP', ('127.0.0.1', 5514))"
+          for i in $(seq 45); do
+            docker compose exec -T homeview sh -c 'cat /var/lib/homeview-logins/*.json' 2>/dev/null | grep 198.51.100.4 && exit 0
+            sleep 2
+          done
+          exit 1
       - name: The scan image has Nuclei and its pinned templates
         run: |
           docker run --rm --read-only --tmpfs /tmp homeview-scan nuclei -version
           docker run --rm homeview-scan cat /opt/nuclei-templates/.homeview-pin.json
+      - name: The scan container gets its targets from Homeview
+        run: |
+          for i in $(seq 24); do
+            docker compose --profile scan run --rm -T scan homeview-scan --dry-run > plan.txt 2>&1 && break
+            sleep 10
+          done
+          cat plan.txt; grep -q "^step " plan.txt
       - if: always()
         run: docker compose --profile logins logs; docker compose --profile logins down -v

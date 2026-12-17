@@ -39,13 +39,16 @@ New high-severity findings can go to your phone through Home Assistant, ntfy, Di
 
 ## Get started
 
-1. **Describe your setup** in `layout.json`. Copy `layout.example.json`, or draft one from your Cloudflare account:
+1. **Describe your setup** in `layout.json`. Copy `layout.example.json`, or draft one from what you already run:
 
    ```sh
-   cp deploy/site.env.example deploy/site.env     # add CF_API_TOKEN and CF_ACCOUNT_ID
-   python tools/discover.py                       # writes layout.json with every public name it finds
+   cp deploy/site.env.example deploy/site.env     # Cloudflare, Home Assistant and Prometheus, as you have them
+   python tools/discover.py --scan                # writes layout.json; leave out --scan to skip looking at your LAN
    python config.py                               # checks it, and lists what is on and off
    ```
+
+   Rooms come from Home Assistant's areas and floors, lab boxes from Prometheus and the LAN scan, public names from Cloudflare. They land
+   in a plain grid for you to rearrange. The links between boxes are yours to add.
 
 2. **Run it**, either way:
    - **Docker**: `docker compose up -d`. See [docs/DOCKER.md](docs/DOCKER.md).
@@ -63,7 +66,7 @@ New high-severity findings can go to your phone through Home Assistant, ntfy, Di
   than GET is refused.
 - **Outside viewers get less.** Requests that arrive through Cloudflare have LAN addresses removed. That relies on Cloudflare's request headers,
   so don't publish it through another proxy.
-- **Scan only what you own.** The port scan is limited to your own IP by design. The Nuclei scan uses the targets in your `layout.json`, so keep
+- **Scan only what you own.** The outside port scan is limited to your own IP, and the LAN scan to private networks. The Nuclei scan uses the targets in your `layout.json`, so keep
   other people's systems out of it.
 - **Your details stay out of git.** `layout.json`, every `*.env` file and `deploy/backups/` are ignored. Keep it that way in a fork.
 

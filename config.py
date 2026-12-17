@@ -73,7 +73,7 @@ def load(path: str | os.PathLike | None = None) -> dict:
     p = Path(path or os.environ.get("LAYOUT") or HERE / "layout.json")
     if not p.is_file():
         raise SystemExit(f"{p} not found. Copy layout.example.json to layout.json and edit it, or let "
-                         "`python tools/discover.py` draft one from your Cloudflare account.")
+                         "`python tools/discover.py` draft one from what you already run.")
     try:
         d = json.loads(p.read_text(encoding="utf-8"))
     except ValueError as e:

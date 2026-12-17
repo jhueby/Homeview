@@ -8,6 +8,24 @@ Two places hold everything about your setup:
 `python config.py` checks `layout.json` and names any mistake. Homeview refuses to start on an invalid file. Every section is optional; `{}` is valid.
 To preview the drawing of your own file with made-up readings: `LAYOUT=layout.json python tools/demo.py`.
 
+## Drafting it
+
+`python tools/discover.py` writes a first `layout.json` from the sources it has settings for (environment, `deploy/site.env` or `docker/homeview.env`). It only reads.
+
+| Source | Settings | Drafts |
+|---|---|---|
+| Home Assistant | `HA_URL`, `HA_TOKEN` | a room per area that has devices, stacked by floor; gardens and patios beside the house; weather, sun and people. Cameras are left for you to add |
+| Prometheus | `PROM_URL`, `PROM_HOST_JOB` | a box per monitored machine, plus internet, Plex and Synology if their metrics exist |
+| LAN scan | `--scan`, or `--scan 10.0.0.0/24 10.0.30.0/24` | a box per device with a console it recognises, such as Proxmox, Synology, Grafana or Pi-hole |
+| Cloudflare | `CF_API_TOKEN`, `CF_ACCOUNT_ID` | every public name, with its tunnel route |
+
+With an existing `layout.json`, `python tools/discover.py --missing --scan` changes nothing and prints what the file lacks, including devices it couldn't identify. Run it now and
+then to catch new ones.
+
+The scan (`tools/lanscan.py`, also usable alone) covers private IPv4 networks of up to 1024 addresses. It opens TCP connections to about 35 common ports and sends `GET /` to
+web ports. It never touches port 9100, because many printers print whatever arrives there. Phones, TVs and other unrecognised devices are listed but not drawn. Devices with every
+port closed only show up on the network you run it from. Run it on your workstation, not in the container, which sits on Docker's own network.
+
 ## `house`
 
 The canvas is 1000 x 560 units, with the ground at y = 400. Rooms below that line are drawn underground.
@@ -115,7 +133,7 @@ A host:
 | `public_ok` | `true` if it is meant to be open to everyone |
 | `version_entity` | a Home Assistant `update.*` entity to take the version from |
 
-`python tools/discover.py --missing` lists Cloudflare names you haven't added yet.
+`python tools/discover.py --missing` lists Cloudflare names you haven't added yet ([more](#drafting-it)).
 
 ### `surface.settings`
 

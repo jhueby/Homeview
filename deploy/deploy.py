@@ -12,7 +12,7 @@ import config  # noqa: E402
 from common import CFG, HERE, REMOTE_ENV, ROOT, have_ssh, put, run, yes  # noqa: E402
 
 CODE = ["server.py", "config.py", "surface.py", "alerts.py", "apps.py", "intel.py", "updates.py", "cfconfig.py",
-        "fingerprint.py", "static/index.html", "static/surface.js", "static/app.js", "static/app.css", "static/icon.svg"]
+        "fingerprint.py", "haws.py", "static/index.html", "static/surface.js", "static/app.js", "static/app.css", "static/icon.svg"]
 HEALTH = """sleep 8; systemctl is-active homeview.service
 python3 - <<'PY'
 import urllib.request

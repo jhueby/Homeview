@@ -54,7 +54,7 @@ Two more helpers work the same way, showing the plan until you add `--apply`:
 
 | Script | Permissions |
 |---|---|
-| `tools/discover.py` | Zone Read, DNS Read, Cloudflare Tunnel Read |
+| `tools/discover.py` (public names) | Zone Read, DNS Read, Cloudflare Tunnel Read |
 | `create_ro_token.py` | Account API Tokens Edit, Zone Read |
 | `deploy_scanner.py` | Workers Scripts Edit |
 | `publish_cloudflare.py` | Access: Apps and Policies Edit, Cloudflare Tunnel Edit, DNS Edit, Zone Read |

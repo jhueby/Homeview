@@ -82,7 +82,7 @@ services:
     image: homeview
     command: [python, /usr/local/bin/homeview-logins]
     healthcheck: {disable: true}
-    environment: {LOGIN_SOURCES: /config/login-sources.json}
+    environment: {PORT: "5514", LOGIN_SOURCES: /config/login-sources.json}
     ports: ["5514:5514/udp"]
     volumes:
       - logins:/var/lib/homeview-logins

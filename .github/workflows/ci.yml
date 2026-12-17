@@ -52,7 +52,7 @@ jobs:
           docker compose --profile logins up -d logins && sleep 3
           docker compose --profile logins exec -T logins python -c "
           import socket
-          socket.socket(2, 2).sendto(b'<14>hvgp|t|portal-auth|login|failure|bob|198.51.100.4|NL|portal|bad password|LDAP', ('127.0.0.1', 5514))"
+          socket.socket(2, 2).sendto(b'<14>hvgp|t|portal-auth|login|failure|bob|198.51.100.4|NL|portal|bad password|LDAP', (socket.gethostbyname(socket.gethostname()), 5514))"
           for i in $(seq 45); do
             docker compose exec -T homeview sh -c 'cat /var/lib/homeview-logins/*.json' 2>/dev/null | grep 198.51.100.4 && exit 0
             sleep 2

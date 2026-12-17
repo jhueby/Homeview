@@ -2,6 +2,7 @@
 python -m unittest discover -s tests"""
 import copy
 import ipaddress
+import json
 import os
 import sys
 import tempfile
@@ -60,6 +61,23 @@ class Watch(unittest.TestCase):
         self.go(0, {"10.0.0.5": A})
         cfg = {**CFG, "networks": [*NET, "10.0.9.0/24"]}
         self.assertEqual(self.go(48 * H, {"10.0.9.1": None, "10.0.0.6": B}, cfg)[1], ["10.0.0.6"])
+
+    def test_firewall_fills_in_routed_networks(self):
+        nets = [ipaddress.ip_network(n) for n in ("10.0.0.0/24", "10.0.30.0/24")]
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(lanwatch, "FIREWALL", Path(t) / "fw.json"):
+            found = {"10.0.0.5": A, "10.0.30.9": None}
+            lanwatch.add_routed(found, nets, T0)                                            # no file: nothing changes
+            self.assertEqual(found, {"10.0.0.5": A, "10.0.30.9": None})
+            lanwatch.FIREWALL.write_text(json.dumps({"collected_at": T0 - 60, "arp": {"10.0.0.8": "x", "10.0.30.9": B, "10.0.30.10": C}}))
+            lanwatch.add_routed(found, nets, T0 + 7200)                                     # too old
+            self.assertIsNone(found["10.0.30.9"])
+            lanwatch.add_routed(found, nets, T0)
+            self.assertEqual(found, {"10.0.0.5": A, "10.0.30.9": B, "10.0.30.10": C})       # the local network speaks for itself
+
+    def test_learning_the_hardware_address_later_is_not_a_new_device(self):
+        self.go(0, {"10.0.0.5": None})
+        self.assertEqual(self.go(48 * H, {"10.0.0.5": A})[1], [])
+        self.assertEqual(list(self.state["devices"]), [A])
 
     def test_failed_push_is_retried_and_turning_alerts_on_is_quiet(self):
         self.go(0, {})

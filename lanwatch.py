@@ -2,7 +2,7 @@
 
 Each pass looks for addresses that answer (lanscan.find); only devices not seen before, or not for a week, are asked what they
 are. A device is its hardware address. Where that can't be seen (another subnet, or a container on Docker's own network) it is
-its IP address. The first learn_hours after a network is added everything found counts as known. After that an unseen device is
+its IP address, unless the firewall collector supplies the hardware address (firewall.json "arp"). The first learn_hours after a network is added everything found counts as known. After that an unseen device is
 "new": listed on the Lab tab for new_days, and pushed once if alert is on. It stops being new when you add it to the map, name
 it in lab.watch.names, or run `homeview-ctl accept`.
 
@@ -28,6 +28,7 @@ DEFAULTS: dict = {
 }
 HIST = Path(os.environ.get("HIST_DIR", "/var/lib/homeview-history"))
 FILE, RUN_NOW, ACCEPT = HIST / "devices.json", HIST / "lan-run-now", HIST / "lan-accept"
+FIREWALL = Path(os.environ.get("FW_FILE", "/var/lib/homeview/firewall.json"))
 RECHECK, FORGET = 7 * 86400, 90 * 86400
 VIEW: dict = {}            # what the page gets; empty while lab.watch is off
 
@@ -79,6 +80,8 @@ def fold(state: dict, found: dict[str, str | None], nets: list[str], cfg: dict, 
     ask = []
     for ip, mac in found.items():
         key = mac or by_ip.get(ip) or f"ip:{ip}"
+        if mac and key not in devs and f"ip:{ip}" in devs:            # same device, now with its hardware address
+            devs[key] = {**devs.pop(f"ip:{ip}"), "mac": mac}
         if key not in devs:
             known = any(on and ipaddress.ip_address(ip) in n for n, on in learn.items())
             devs[key] = {"ip": ip, "mac": mac, "name": "", "hint": "", "first": now, "last": now, "asked": 0, "ok": known, "told": known}
@@ -153,10 +156,23 @@ def tell(state: dict, cfg: dict, mapped: set[str], notify) -> None:
             d["told"] = True
 
 
+def add_routed(found: dict[str, str | None], nets: list, now: float) -> None:
+    """On networks Homeview isn't part of, take what the firewall has: hardware addresses, and devices with every port closed."""
+    try:
+        fw = json.loads(FIREWALL.read_text(encoding="utf-8"))
+        arp = fw["arp"] if now - fw["collected_at"] < 3600 else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    for n in nets:
+        if not any(mac and ipaddress.ip_address(ip) in n for ip, mac in found.items()):
+            found.update({ip: mac for ip, mac in arp.items() if ipaddress.ip_address(ip) in n})
+
+
 def once(cfg: dict, mapped: set[str], notify, state: dict) -> None:
     nets = lanscan.parse_networks(cfg["networks"])
     found = lanscan.find(nets, workers=32)
     now = time.time()
+    add_routed(found, nets, now)
     ask = fold(state, found, [str(n) for n in nets], cfg, now)
     describe(state, lanscan.inspect(ask, found, workers=32), now)
     tell(state, cfg, mapped, notify)

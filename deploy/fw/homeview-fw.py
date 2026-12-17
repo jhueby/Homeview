@@ -7,6 +7,7 @@ read (FW_ENV, default /etc/homeview/firewall.env). Writes /var/lib/homeview/fire
   inbound   every NAT rule from the WAN zone (public port -> LAN target) joined with the enabled security
             rule(s) that let it in: allowed sources, security profiles, hit counts
   activity  per inbound allow rule, the last 24 h of traffic: sessions, distinct sources, top sources/countries
+  arp       hardware address per IP on the networks behind the firewall, for the new-device watch
   history   per-rule daily session counts kept across runs (up to 30 days), for spotting waves
 
 Why: an outside port scan shows that a port is open, not who is hammering it. Read-only: only config 'get', op 'show'
@@ -107,6 +108,17 @@ def logs(query):
     return []
 
 
+def neighbours():
+    """{ip: hardware address} on every network the firewall routes; lanwatch.py uses it where Homeview can't see them itself."""
+    try:
+        r = api({"type": "op", "cmd": "<show><arp><entry name='all'/></arp></show>"})
+    except (OSError, RuntimeError, ET.ParseError) as e:      # an API role without this command only costs this feature
+        print(f"homeview-fw: no ARP table: {e}")
+        return {}
+    return {e.findtext("ip"): e.findtext("mac").lower() for e in r.iter("entry")
+            if e.findtext("ip") and (e.findtext("mac") or "").count(":") == 5}
+
+
 def main():
     services = {}
     for e in get(V + "/service").iter("entry"):
@@ -204,7 +216,7 @@ def main():
         h[today] = max(a["sessions"], h.get(today, 0))     # rolling 24 h window: keep the day's peak
         history[name] = dict(sorted(h.items())[-30:])
 
-    doc = {"collected_at": time.time(), "firewall": ENV.get("FW_NAME", "firewall"), "inbound": inbound, "security_rules": sec,
+    doc = {"collected_at": time.time(), "firewall": ENV.get("FW_NAME", "firewall"), "inbound": inbound, "security_rules": sec, "arp": neighbours(),
            "activity": activity, "history": history}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     tmp = OUT + ".tmp"

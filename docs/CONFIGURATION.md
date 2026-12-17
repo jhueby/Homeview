@@ -130,7 +130,8 @@ detection on your network may report it as a port scan. Devices are told apart b
 
 - **Phones** use a made-up hardware address per network, and some change it now and then. Such a phone then looks new.
 - **Other subnets, and Docker's default network**, hide hardware addresses. Devices are then told apart by IP address, so a changed DHCP lease looks like a new device, and
-  ones with every port closed aren't seen. [Docker: seeing hardware addresses](DOCKER.md#seeing-hardware-addresses).
+  ones with every port closed aren't seen. The Palo Alto collector fixes this for networks behind that firewall, because it also reads the
+  firewall's ARP table. [Docker: seeing hardware addresses](DOCKER.md#seeing-hardware-addresses).
 
 ## `surface`
 
@@ -217,9 +218,10 @@ Homeview reads `/var/lib/homeview/firewall.json` (`FW_FILE`). Write this from an
   "firewall": "name",
   "security_rules": [{"name": "Allow Plex", "source": ["any"], "negate_source": false, "profiles": {"ips": "default"}}],
   "inbound": [{"nat_enabled": true, "allow_rules": ["Allow Plex"], "target_ip": "10.0.0.52", "ports": "tcp/32400"}],
+  "arp": {"10.0.30.5": "3c:00:00:00:00:01"},
   "activity": {"Allow Plex": {"sessions": 214, "sources": 31, "countries": [["United States", 160]], "by_source": []}},
   "history": {"Allow Plex": {"2030-01-31": 190}}
 }
 ```
 
-`profiles` lists the threat-prevention profiles on the rule; empty means unguarded. `activity` covers the last 24 hours and `history` is connections per day. Both may be empty.
+`profiles` lists the threat-prevention profiles on the rule; empty means unguarded. `arp` is optional and feeds the [new-device watch](#watch-new-devices). `activity` covers the last 24 hours and `history` is connections per day. Both may be empty.

@@ -1,0 +1,180 @@
+# Configuration
+
+Two places hold everything about your setup:
+
+- **`layout.json`**: what exists and how it is drawn. `layout.example.json` uses most of the options below.
+- **`homeview.env`**: addresses, tokens and alert settings. Comments in the example file explain each one.
+
+`python config.py` checks `layout.json` and names any mistake. Homeview refuses to start on an invalid file. Every section is optional; `{}` is valid.
+To preview the drawing of your own file with made-up readings: `LAYOUT=layout.json python tools/demo.py`.
+
+## `house`
+
+The canvas is 1000 x 560 units, with the ground at y = 400. Rooms below that line are drawn underground.
+
+| Key | |
+|---|---|
+| `levels` | `[{id, label, y}]`, top to bottom. `y` places the label on the left edge. The id `outside` keeps a room out of the averages |
+| `roofs` | SVG polygon points, such as `"180,130 480,50 780,130"` |
+| `globals` | `weather`, `sun` and `persons` entity ids |
+| `hide_entities`, `hide_prefixes` | entities to leave out everywhere |
+| `rooms` | see below |
+
+A room:
+
+| Key | |
+|---|---|
+| `id`, `label`, `level` | `level` is one of `levels` |
+| `shape` | `{x, y, w, h}` |
+| `areas` | Home Assistant area ids. Every light, climate, motion, door, temperature, humidity and media entity in them is added |
+| `entities`, `exclude` | add or leave out single entities |
+| `cameras` | camera entities to show stills from |
+| `type` | `door` (drawn as a door with a porch light) or `yard`; leave out for a normal room |
+| `tv` | `true` draws a TV that lights up with the room's media player |
+
+Temperatures use Home Assistant's own unit. `http://<host>:8095/?kiosk` is a House-only page for a wall tablet. Home Assistant may embed it; set `FRAME_ANCESTORS` in
+`homeview.env` if its address differs from `HA_URL`.
+
+## `lab`
+
+The canvas is 1400 x 760. `nodes` are placed by their centre (`x`, `y`). `links` are `[from, to, kind]`, with kind `wan`, `edge`, `lan`, `tunnel`, `guest` or `vlan`.
+
+| Node key | |
+|---|---|
+| `id`, `label`, `sub`, `x`, `y` | |
+| `kind` | `cloud`, `firewall`, `switch`, `host`, `nas`, `gpu`, `pc`, `service`, `ap` or `vlan` (size and icon) |
+| `ip`, `facts` | shown on the LAN only. `facts` is `[["Model", "X1"], ...]` |
+| `links` | consoles: `[{label, url, public}]`. `public` is the address outside viewers get. LAN urls here are also vulnerability-scan targets |
+| `source` | a built-in reading, below |
+| `instance` | for `prom_host`: the node_exporter instance as Prometheus names it, such as `10.0.0.11:9100` |
+| `prom` | your own PromQL, below |
+| `ha` | `{ping: entity, metrics: {cpu: entity, mem: entity}}` from Home Assistant |
+| `probe` | `[host, port]`: a TCP connect every 30 s |
+| `optional` | `true` shows "off" instead of "down" when it doesn't answer |
+| `ha_updates` | pieces of Home Assistant update entity ids that belong to this node |
+
+Status comes from the first of these that has an answer: `source`, `prom`, `ha.ping`, `probe`.
+
+| `source` | Reads |
+|---|---|
+| `prom_host` | node_exporter, optional SMART, ZFS, apt and Proxmox guest metrics |
+| `wan` | latency, loss and speed |
+| `synology` | volumes and RAID state |
+| `plex` | streams, bandwidth, GPU |
+| `homeassistant` | nothing extra; collects its update notices |
+
+`prom` works on any node:
+
+```json
+"prom": {
+  "up": "max(pihole_status)",
+  "services": "probe_success{job=\"apps\"}", "label": "service",
+  "updates": "app_update_available",
+  "show": [{"label": "Blocked today", "query": "max(pihole_ads_percentage_today)", "unit": "%"}]
+}
+```
+
+### Queries
+
+Exporters name things differently, so any built-in query can be replaced in `lab.queries`. `$JOB` becomes `PROM_HOST_JOB`. Set one to `""` to turn it off.
+Defaults are at the top of `config.py`.
+
+| Query | Must return |
+|---|---|
+| `host_up`, `host_cpu`, `host_mem`, `host_mem_total`, `host_root`, `host_rx`, `host_tx`, `host_temp`, `host_uptime`, `host_load`, `host_cores`, `host_disks`, `host_smart_bad` | one series per `instance` |
+| `wan_rtt`, `wan_loss`, `wan_down`, `wan_up` | milliseconds, 0 to 1, Mb/s, Mb/s |
+| `plex_up`, `plex_sessions`, `plex_transcoding`, `plex_bandwidth`, `plex_gpu`, `plex_gpu_temp` | 1/0, counts, kb/s, %, °C |
+| `synology_up`, `synology_degraded`, `synology_volumes` | 1/0, 1/0, used share (0 to 1) per `volume` |
+| `zfs_state`, `zfs_used` | one series per `pool`, with a `node` label equal to the host's label; `zfs_state` also has a `state` label, `zfs_used` is 0 to 1 |
+
+## `surface`
+
+| Key | |
+|---|---|
+| `zones` | your domains on Cloudflare |
+| `hosts` | your public names, below |
+| `connectors` | LAN addresses of machines running `cloudflared`; their updates rank higher |
+| `scan_ports` | ports for the outside scan. Leave out for 49 common ones. Run `deploy/deploy_scanner.py` after changing it |
+| `expected_ports` | ports meant to be open: medium instead of high |
+| `expected_forwards` | `{"firewall rule name": "why it exists"}`: one level lower |
+| `fw_targets` | `{"10.0.0.52": "Plex"}` names for forward targets that aren't lab nodes |
+| `scan_tags` | `{"host" or "host:port": ["nuclei tag", ...]}`: which product checks run against a target |
+| `scan_forwards` | `[{url, port, label}]`: the LAN address behind a port forward, so the vulnerability scan can reach it |
+| `apps` | `seerr: {host, zone}` and `plex: {url, fw_rule, home_country}` for a closer watch. Leave out what you don't run |
+| `settings` | below |
+
+A host:
+
+| Key | |
+|---|---|
+| `host` | the name |
+| `kind` | `tunnel` (Cloudflare Tunnel), `worker` (anything else proxied by Cloudflare), `ddns` (points at your home IP), `dnsonly` (a record nothing should answer on), `thirdparty` |
+| `target` | what it is, in words. Words in the `sensitive` setting make "no login" a high finding |
+| `origin` | the LAN service behind it, used to recognise the app and its version. With the Cloudflare token, the live tunnel route is used instead |
+| `connector` | for an origin on `localhost`: the address of the machine that means |
+| `public_ok` | `true` if it is meant to be open to everyone |
+| `version_entity` | a Home Assistant `update.*` entity to take the version from |
+
+`python tools/discover.py --missing` lists Cloudflare names you haven't added yet.
+
+### `surface.settings`
+
+| Setting | Default | |
+|---|---|---|
+| `check_minutes` | 30 | how often names are checked |
+| `portscan_hours` | 6 | how often the outside scan runs |
+| `shodan` | true | look your home IP up in Shodan's free InternetDB |
+| `certificate_logs` | true | look for unlisted names in public certificate logs (crt.sh) |
+| `cert_warn_days` | 21 | certificate expiry warning |
+| `sensitive` | proxmox, ssh, vnc, ... | words that raise "no login" to high |
+| `port_names` | {} | extra `{"port": "label"}` |
+| `heavy_connections`, `heavy_sources` | 1000, 50 | connections and addresses per forward in 24 h before it counts as heavy |
+| `login_fail_high`, `login_fail_medium` | 500, 50 | failed logins per device in 24 h |
+| `epss_hot` | 0.10 | exploit probability that raises a finding one level |
+| `upstream` | Grafana | `{"app name": "github/repo"}`: where to find an app's latest release |
+
+## Alerts
+
+Each new high finding is pushed once, and again only if it goes away and comes back. The first run stays silent. IPv4 addresses are masked. In `homeview.env`:
+
+| `ALERT_FORMAT` | `ALERT_URL` |
+|---|---|
+| `homeassistant` | a webhook automation; import `deploy/homeassistant/lab_notice_push.yaml` |
+| `ntfy` | a topic URL; `ALERT_TOKEN` if it needs one |
+| `discord`, `slack` | an incoming-webhook URL |
+| `json` | any endpoint; receives `{title, message, priority, tag, group, url}` |
+
+`ALERT_LINK` is the page a notification opens.
+
+## Login sources
+
+The login listener accepts syslog on UDP 5514 from private addresses (`ALLOW_FROM` changes that). Describe each device in `login-sources.json` as `{name, fail, ok}`,
+where `fail` and `ok` are regular expressions with optional named groups `user`, `ip` and `region`. The example file covers sshd, Synology DSM and Vaultwarden; check the patterns
+against your own log lines. Palo Alto GlobalProtect is built in; `deploy/logins/panos-syslog.txt` has the firewall side.
+
+## Vulnerability scan
+
+Override these in the unit (`systemctl edit homeview-scan.service`) or on the `scan` service in `compose.yaml`:
+
+| Variable | Default |
+|---|---|
+| `SCAN_SEVERITY` | `low,medium,high,critical` |
+| `SCAN_EXCLUDE_TAGS` | adds to the list that is always left out: DoS, intrusive, fuzzing, default logins, brute force |
+| `SCAN_RATE_LAN`, `SCAN_RATE_INTERNET`, `SCAN_RATE_TECH` | 40, 10, 20 requests per second |
+
+## Another firewall
+
+Homeview reads `/var/lib/homeview/firewall.json` (`FW_FILE`). Write this from any source, at least hourly:
+
+```json
+{
+  "collected_at": 1760000000,
+  "firewall": "name",
+  "security_rules": [{"name": "Allow Plex", "source": ["any"], "negate_source": false, "profiles": {"ips": "default"}}],
+  "inbound": [{"nat_enabled": true, "allow_rules": ["Allow Plex"], "target_ip": "10.0.0.52", "ports": "tcp/32400"}],
+  "activity": {"Allow Plex": {"sessions": 214, "sources": 31, "countries": [["United States", 160]], "by_source": []}},
+  "history": {"Allow Plex": {"2030-01-31": 190}}
+}
+```
+
+`profiles` lists the threat-prevention profiles on the rule; empty means unguarded. `activity` covers the last 24 hours and `history` is connections per day. Both may be empty.

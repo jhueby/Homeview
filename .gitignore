@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+
+# your site: names, addresses and secrets stay out of git
+/layout.json
+*.env
+.env*
+/deploy/backups/
+/deploy/logins/login-sources.json
+
+# local tooling
+.claude/

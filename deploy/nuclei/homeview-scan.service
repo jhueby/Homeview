@@ -1,0 +1,24 @@
+[Unit]
+Description=Homeview weekly vulnerability scan (Nuclei, own targets only)
+After=homeview.service network-online.target
+
+[Service]
+Type=oneshot
+User=homeview
+Group=homeview
+StateDirectory=homeview-scan
+Environment=HOME=/var/lib/homeview-scan
+ExecStart=/usr/local/bin/homeview-scan
+Nice=10
+# never starve a small host: the scan gets killed inside its own cgroup instead
+MemoryHigh=500M
+MemoryMax=700M
+MemorySwapMax=0
+CPUQuota=60%
+IOWeight=20
+# steps have their own budgets (1h + 1h + 45m); this is the backstop
+TimeoutStartSec=4h
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

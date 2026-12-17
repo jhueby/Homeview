@@ -1,0 +1,3 @@
+# everything here is deployed to Linux: keep LF in the working tree regardless of core.autocrlf
+* text=auto eol=lf
+*.png binary

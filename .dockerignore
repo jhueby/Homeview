@@ -1,0 +1,10 @@
+# an allow-list: nothing site-specific can end up in an image
+*
+!*.py
+!static/
+!docker/every.sh
+!deploy/fw/homeview-fw.py
+!deploy/logins/homeview-logins.py
+!deploy/nuclei/homeview_scan.py
+!deploy/tools/homeview-ctl
+**/__pycache__

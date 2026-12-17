@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""homeview-ctl - run and inspect Homeview's scans and alerts on demand (on the Homeview host, as root).
+
+  homeview-ctl status                 timers, newest vuln-scan run, newest port scan, last alerts
+  homeview-ctl portscan               outside-in pass now (port scan from Cloudflare + all name checks); prints open ports
+  homeview-ctl portscan-diff [A B]    what changed between two saved port scans (default: the newest two)
+  homeview-ctl portscans              list saved port scans
+  homeview-ctl vulnscan               start the Nuclei scan now (background; follow with journalctl -u homeview-scan -f)
+  homeview-ctl vulnscan --dry-run     the exact plan (targets, tags, steps, template counts); sends nothing
+  homeview-ctl vulnscan --only STEP   one step (broad-lan, broad-internet, tech)
+  homeview-ctl vulnruns               every kept run with its status, versions and per-step result
+  homeview-ctl alerts [N]             the last N alert decisions (sent / failed / seeded / cleared ...)
+  homeview-ctl alerts --dry-run       what would be pushed right now; sends nothing
+  homeview-ctl test-alert             one real test push through Home Assistant to the phone
+
+Installed by deploy/deploy.py. In Docker: docker compose exec homeview homeview-ctl ... Nothing here prints secrets: the env file is only handed to alerts.py."""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HIST = Path("/var/lib/homeview-history")
+PS = HIST / "portscans"
+SCAN = Path("/var/lib/homeview-scan")
+ENV = "/etc/homeview/homeview.env"
+
+
+DOCKER = not os.path.exists(ENV)           # in the container: settings are already in the environment, no systemd
+
+
+def sh(cmd, **kw):
+    return subprocess.run(cmd, text=True, **kw)
+
+
+def scans():
+    return sorted(PS.glob("*.json")) if PS.exists() else []
+
+
+def summary(p):
+    d = json.loads(p.read_text())
+    opn = [r for r in d.get("results", []) if r.get("state") == "open"]
+    st = {s: sum(1 for r in d.get("results", []) if r.get("state") == s) for s in ("open", "closed", "filtered")}
+    return d, opn, st
+
+
+def as_user_alerts(*args):
+    if DOCKER:
+        return sh([sys.executable, "/opt/homeview/alerts.py", *args]).returncode
+    env = dict(os.environ)
+    for line in open(ENV, encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            env[k] = v.strip().strip('"').strip("'")
+    return sh(["runuser", "-u", "homeview", "--", "python3", "/opt/homeview/alerts.py", *args], env=env).returncode
+
+
+def main(a):
+    cmd = a[0] if a else "status"
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    if cmd == "portscan":
+        before = scans()[-1:] if scans() else []
+        (HIST / "run-now").touch()
+        print("asked Homeview for a pass now; waiting for the port scan (up to 5 min)...")
+        for _ in range(60):
+            time.sleep(5)
+            now = scans()
+            if now and now[-1:] != before:
+                d, opn, st = summary(now[-1])
+                print(f"{now[-1].name}: {d.get('ip')} from {','.join(d.get('colos') or [])}  {st}")
+                for r in opn:
+                    print(f"  open {r['port']}")
+                return 0
+        print("no new scan yet (is homeview running? journalctl -u homeview)")
+        return 1
+    if cmd == "portscans":
+        for p in scans():
+            d, opn, st = summary(p)
+            print(f"{p.name}  open={','.join(str(r['port']) for r in opn) or '-'}  {st}")
+        return 0
+    if cmd == "portscan-diff":
+        files = [PS / x for x in a[1:3]] if len(a) >= 3 else scans()[-2:]
+        if len(files) < 2:
+            print("need two saved scans")
+            return 1
+        (da, _, _), (db, _, _) = summary(files[0]), summary(files[1])
+        sa = {r["port"]: r.get("state") for r in da.get("results", [])}
+        sb = {r["port"]: r.get("state") for r in db.get("results", [])}
+        ch = [(p, sa.get(p), sb.get(p)) for p in sorted(set(sa) | set(sb)) if sa.get(p) != sb.get(p)]
+        print(f"{files[0].name} -> {files[1].name}: {len(ch)} change(s)" + ("" if ch else " (identical)"))
+        for p, x, y in ch:
+            print(f"  {p}: {x} -> {y}")
+        if da.get("ip") != db.get("ip"):
+            print(f"  public IP changed: {da.get('ip')} -> {db.get('ip')}")
+        return 0
+    if cmd == "vulnscan" and DOCKER:
+        print("in Docker, run the scan from the host:\n"
+              "  docker compose --profile scan run --rm scan homeview-scan [--dry-run | --only STEP]")
+        return 1
+    if cmd == "vulnscan":
+        if "--dry-run" in a:
+            return sh(["runuser", "-u", "homeview", "--", "env", f"HOME={SCAN}", "/usr/local/bin/homeview-scan",
+                       "--dry-run"]).returncode
+        if "--only" in a:
+            step = a[a.index("--only") + 1]
+            return sh(["systemd-run", "--unit", f"homeview-scan-{step}-{int(time.time())}", "--uid=homeview",
+                       "--gid=homeview", f"--setenv=HOME={SCAN}", "-p", "MemoryMax=700M", "-p", "MemorySwapMax=0",
+                       "-p", "CPUQuota=60%", "-p", "RuntimeMaxSec=4h", "/usr/local/bin/homeview-scan", "--only",
+                       step]).returncode
+        r = sh(["systemctl", "start", "--no-block", "homeview-scan.service"]).returncode
+        print("started; follow with: journalctl -u homeview-scan -f   (runs land in /var/lib/homeview-scan/runs/)")
+        return r
+    if cmd == "vulnruns":
+        for d in sorted((SCAN / "runs").glob("*")) if (SCAN / "runs").exists() else []:
+            try:
+                m = json.loads((d / "manifest.json").read_text())
+            except (OSError, ValueError):
+                print(f"{d.name}  (no manifest - still running or killed)")
+                continue
+            print(f"{d.name}  {m.get('status', 'running'):8} findings={m.get('findings')} nuclei={m.get('nuclei')} "
+                  f"templates={(m.get('templates') or {}).get('version')}")
+            for s in m.get("steps", []):
+                print(f"    {s['name']:36} {s['status']:7} {s['seconds']:>5}s  {s['targets']} targets x "
+                      f"{s['templates']} templates -> {s['findings']}")
+        return 0
+    if cmd == "alerts":
+        if "--dry-run" in a:
+            return as_user_alerts("--dry-run")
+        return as_user_alerts("--log", a[1] if len(a) > 1 else "20")
+    if cmd == "test-alert":
+        return as_user_alerts("--test")
+    if cmd == "status":
+        if not DOCKER:
+            sh(["systemctl", "list-timers", "homeview-scan.timer", "homeview-fw.timer", "--no-pager"])
+            sh(["systemctl", "is-active", "homeview", "homeview-logins"])
+        try:
+            m = json.loads((SCAN / "last_attempt.json").read_text())
+            print(f"\nvuln scan: last attempt {m.get('run')} {m.get('status')}, {m.get('findings')} findings, "
+                  f"templates {(m.get('templates') or {}).get('version')}")
+        except (OSError, ValueError):
+            print("\nvuln scan: no run recorded yet")
+        if scans():
+            d, opn, st = summary(scans()[-1])
+            print(f"port scan: {scans()[-1].name} open={','.join(str(r['port']) for r in opn) or '-'} {st}")
+        else:
+            print("port scan: none saved yet")
+        print("alerts:")
+        as_user_alerts("--log", "5")
+        return 0
+    print(__doc__)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

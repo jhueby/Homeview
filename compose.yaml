@@ -1,0 +1,97 @@
+# Homeview in Docker. Setup: docs/DOCKER.md. In short:
+#   cp layout.example.json layout.json                    and edit it (or: python tools/discover.py)
+#   cp docker/homeview.env.example docker/homeview.env    and edit it
+#   docker compose up -d
+# Optional parts are profiles:  docker compose --profile scan --profile tunnel up -d
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+
+services:
+  homeview:
+    <<: *hardened
+    build: {context: ., target: homeview}
+    image: homeview
+    env_file: docker/homeview.env
+    extra_hosts: ["host.docker.internal:host-gateway"]     # so PROM_URL can name a Prometheus on the Docker host
+    environment: {LAYOUT: /config/layout.json, BIND: 0.0.0.0, PORT: "8095"}
+    # There is no login: anyone who can reach this port sees the whole page. Set HOMEVIEW_BIND=127.0.0.1 to keep it to this machine.
+    ports: ["${HOMEVIEW_BIND:-0.0.0.0}:${HOMEVIEW_PORT:-8095}:8095"]
+    volumes:
+      - type: bind
+        source: ./layout.json
+        target: /config/layout.json
+        read_only: true
+        bind: {create_host_path: false}
+      - alerts:/var/lib/homeview-alerts
+      - history:/var/lib/homeview-history
+      - firewall:/var/lib/homeview:ro
+      - logins:/var/lib/homeview-logins:ro
+      - scan:/var/lib/homeview-scan:ro
+
+  # --profile tunnel: publish through Cloudflare. TUNNEL_TOKEN goes in docker/tunnel.env; in the dashboard, create the Access
+  # app FIRST, then point the public hostname at http://homeview:8095.
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file:
+      - path: docker/tunnel.env
+        required: false
+    depends_on: [homeview]
+
+  # --profile scan: the weekly Nuclei scan of your own targets. It shares Homeview's network, because the target list is
+  # only served on loopback.
+  scan:
+    <<: *hardened
+    profiles: [scan]
+    build: {context: ., target: scan}
+    image: homeview-scan
+    network_mode: "service:homeview"
+    depends_on: {homeview: {condition: service_healthy}}
+    tmpfs: ["/tmp:size=256m"]
+    mem_limit: 900m
+    cpus: 0.6
+    volumes: ["scan:/var/lib/homeview-scan"]
+
+  # --profile paloalto: what a Palo Alto firewall really lets in, every 15 minutes. Settings in docker/firewall.env.
+  firewall:
+    <<: *hardened
+    profiles: [paloalto]
+    build: {context: ., target: homeview}
+    image: homeview
+    command: [every, "900", /var/lib/homeview/.last, python, /usr/local/bin/homeview-fw]
+    healthcheck: {disable: true}
+    env_file:
+      - path: docker/firewall.env
+        required: false
+    volumes: ["firewall:/var/lib/homeview"]
+
+  # --profile logins: count login attempts from the syslog your devices send to UDP 5514
+  logins:
+    <<: *hardened
+    profiles: [logins]
+    build: {context: ., target: homeview}
+    image: homeview
+    command: [python, /usr/local/bin/homeview-logins]
+    healthcheck: {disable: true}
+    environment: {LOGIN_SOURCES: /config/login-sources.json}
+    ports: ["5514:5514/udp"]
+    volumes:
+      - logins:/var/lib/homeview-logins
+      # Uncomment after copying deploy/logins/login-sources.example.json there
+      # - ./deploy/logins/login-sources.json:/config/login-sources.json:ro
+
+volumes:
+  alerts:
+  history:
+  firewall:
+  logins:
+  scan:

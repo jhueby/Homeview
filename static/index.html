@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Homeview</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="top">
+    <button id="homebtn" class="homebtn" hidden>‹ Home</button>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 15 16 5l12 10v12H4z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="19" r="3.4" fill="currentColor"/></svg>
+      <span>Homeview</span>
+      <span id="where" class="where" hidden></span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="house" aria-selected="true">House</button>
+      <button role="tab" data-tab="lab" aria-selected="false">Lab</button>
+      <button role="tab" data-tab="surface" aria-selected="false">Attack surface</button>
+    </nav>
+    <div id="chips" class="chips"></div>
+    <div class="live" title="Live: refreshes every 5 seconds"><span id="dot" class="dot"></span><span id="clock"></span></div>
+  </header>
+
+  <main>
+    <section id="view-house" class="view on" aria-label="House">
+      <div class="stage"><svg id="housesvg" viewBox="0 0 1000 560" role="img" aria-label="House cutaway"></svg>
+        <div class="legend" id="hlegend"></div></div>
+      <aside id="drawer-house" class="drawer" aria-live="polite"></aside>
+    </section>
+    <section id="view-surface" class="view" aria-label="External attack surface">
+      <div class="stage"><svg id="surfsvg" viewBox="0 0 1400 760" role="img" aria-label="External attack surface"></svg>
+        <div class="legend" id="slegend"></div></div>
+      <aside id="drawer-surface" class="drawer" aria-live="polite"></aside>
+    </section>
+    <section id="view-lab" class="view" aria-label="Lab">
+      <div class="stage"><svg id="labsvg" viewBox="0 0 1400 760" role="img" aria-label="Home lab map"></svg>
+        <div class="legend" id="llegend"></div></div>
+      <aside id="drawer-lab" class="drawer" aria-live="polite"></aside>
+    </section>
+  </main>
+
+  <div id="tip" class="tip" role="tooltip"></div>
+  <script src="surface.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# PAN-OS (set format): send the GlobalProtect log to Homeview's login listener. Change 10.0.0.10 to the Homeview host.
+set shared log-settings syslog homeview server homeview server 10.0.0.10
+set shared log-settings syslog homeview server homeview transport UDP
+set shared log-settings syslog homeview server homeview port 5514
+set shared log-settings syslog homeview server homeview format BSD
+set shared log-settings syslog homeview server homeview facility LOG_USER
+set shared log-settings syslog homeview format globalprotect hvgp|$time_generated|$eventid|$stage|$status|$srcuser|$public_ip|$srcregion|$portal|$error|$auth_method
+set shared log-settings globalprotect match-list homeview filter "All Logs"
+set shared log-settings globalprotect match-list homeview send-syslog homeview

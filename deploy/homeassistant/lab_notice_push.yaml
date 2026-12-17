@@ -1,0 +1,22 @@
+# Home Assistant automation that turns Homeview's alerts into phone notifications.
+# Change notify.mobile_app_your_phone and webhook_id (make it long and random: it is the only thing protecting the webhook),
+# then set ALERT_URL=http://<home assistant>:8123/api/webhook/<webhook_id> in homeview.env.
+alias: "Homeview alerts to phone"
+mode: queued
+max: 25
+triggers:
+  - trigger: webhook
+    webhook_id: CHANGE-ME-to-a-long-random-string
+    allowed_methods: [POST]
+    local_only: true
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "{{ trigger.json.title | default('Homeview') }}"
+      message: "{{ trigger.json.message | default('') }}"
+      data:
+        tag: "{{ trigger.json.tag | default('homeview') }}"
+        group: "{{ trigger.json.group | default('homeview') }}"
+        url: "{{ trigger.json.url | default('/lovelace', true) }}"
+        push:
+          interruption-level: "{{ 'time-sensitive' if trigger.json.priority | default('') == 'high' else 'active' }}"

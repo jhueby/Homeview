@@ -1,0 +1,16 @@
+[
+ {
+  "name": "SSH server",
+  "fail": "sshd(?:-session)?\\[\\d+\\]: Failed \\w+ for (?:invalid user )?(?P<user>\\S+) from (?P<ip>[0-9a-fA-F.:]+)",
+  "ok": "sshd(?:-session)?\\[\\d+\\]: Accepted \\S+ for (?P<user>\\S+) from (?P<ip>[0-9a-fA-F.:]+)"
+ },
+ {
+  "name": "Synology DSM",
+  "fail": "User \\[(?P<user>[^\\]]*)\\] from \\[(?P<ip>[^\\]]+)\\] failed to (?:log|sign) in",
+  "ok": "User \\[(?P<user>[^\\]]*)\\] from \\[(?P<ip>[^\\]]+)\\] (?:logged|signed) in"
+ },
+ {
+  "name": "Vaultwarden",
+  "fail": "Username or password is incorrect\\. Try again\\. IP: (?P<ip>[0-9a-fA-F.:]+)\\. Username: (?P<user>\\S+?)\\.?$"
+ }
+]

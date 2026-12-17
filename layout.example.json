@@ -1,0 +1,74 @@
+{
+ "house": {
+  "levels": [
+   {"id": "upper", "label": "Upstairs", "y": 180},
+   {"id": "main", "label": "Ground floor", "y": 300},
+   {"id": "outside", "label": "Outside"}
+  ],
+  "roofs": ["180,130 480,50 780,130"],
+  "globals": {"weather": "weather.home", "sun": "sun.sun", "persons": ["person.alex", "person.sam"]},
+  "hide_entities": [],
+  "hide_prefixes": ["sensor.phone_"],
+  "rooms": [
+   {"id": "bedroom", "label": "Bedroom", "level": "upper", "areas": ["bedroom"], "shape": {"x": 200, "y": 130, "w": 200, "h": 130}},
+   {"id": "bath", "label": "Bathroom", "level": "upper", "areas": ["bathroom"], "shape": {"x": 400, "y": 130, "w": 140, "h": 130}},
+   {"id": "office", "label": "Office", "level": "upper", "areas": ["office"], "shape": {"x": 540, "y": 130, "w": 220, "h": 130}},
+   {"id": "living", "label": "Living room", "level": "main", "areas": ["living_room"], "tv": true, "shape": {"x": 200, "y": 260, "w": 250, "h": 140}},
+   {"id": "kitchen", "label": "Kitchen", "level": "main", "areas": ["kitchen"], "entities": ["climate.thermostat"], "shape": {"x": 490, "y": 260, "w": 270, "h": 140}},
+   {"id": "front", "label": "Front door", "level": "outside", "type": "door", "entities": ["light.porch"], "cameras": ["camera.doorbell"], "shape": {"x": 453, "y": 336, "w": 34, "h": 64}},
+   {"id": "garden", "label": "Garden", "level": "outside", "type": "yard", "areas": ["garden"], "cameras": ["camera.garden"], "shape": {"x": 840, "y": 290, "w": 120, "h": 110}}
+  ]
+ },
+ "lab": {
+  "queries": {
+   "wan_rtt": "1000 * avg(probe_duration_seconds{job=\"blackbox\"})",
+   "wan_loss": "1 - avg(avg_over_time(probe_success{job=\"blackbox\"}[5m]))"
+  },
+  "nodes": [
+   {"id": "internet", "label": "Internet", "sub": "fibre", "kind": "cloud", "x": 560, "y": 70, "source": "wan"},
+   {"id": "cloudflare", "label": "Cloudflare", "sub": "tunnel + Access", "kind": "cloud", "x": 900, "y": 70, "links": [{"label": "Dashboard", "url": "https://dash.cloudflare.com/"}]},
+   {"id": "firewall", "label": "Firewall", "sub": "router + VPN", "kind": "firewall", "x": 560, "y": 190, "ip": "10.0.0.1", "probe": ["10.0.0.1", 443], "links": [{"label": "Console", "url": "https://10.0.0.1/"}]},
+   {"id": "switch", "label": "Switch", "sub": "24 ports", "kind": "switch", "x": 560, "y": 305, "ip": "10.0.0.2", "ha": {"ping": "binary_sensor.switch_ping"}},
+   {"id": "ap", "label": "Wi-Fi", "sub": "access point", "kind": "ap", "x": 260, "y": 190, "ip": "10.0.0.3", "probe": ["10.0.0.3", 443]},
+   {"id": "iot", "label": "IoT VLAN", "sub": "10.0.30.0/24", "kind": "vlan", "x": 260, "y": 305},
+   {"id": "pve1", "label": "pve1", "sub": "Proxmox VE", "kind": "host", "x": 300, "y": 450, "ip": "10.0.0.11", "source": "prom_host", "instance": "10.0.0.11:9100", "links": [{"label": "Proxmox", "url": "https://10.0.0.11:8006/", "public": "https://pve.example.com/"}]},
+   {"id": "pve2", "label": "pve2", "sub": "Proxmox VE", "kind": "host", "x": 580, "y": 450, "ip": "10.0.0.12", "source": "prom_host", "instance": "10.0.0.12:9100", "links": [{"label": "Proxmox", "url": "https://10.0.0.12:8006/"}]},
+   {"id": "nas", "label": "NAS", "sub": "Synology", "kind": "nas", "x": 830, "y": 450, "ip": "10.0.0.30", "source": "synology", "ha_updates": ["nas_dsm"], "links": [{"label": "DSM", "url": "https://10.0.0.30:5001/"}]},
+   {"id": "gpu", "label": "AI box", "sub": "Ollama", "kind": "gpu", "x": 1030, "y": 450, "ip": "10.0.0.22", "optional": true, "probe": ["10.0.0.22", 11434]},
+   {"id": "ha", "label": "Home Assistant", "sub": "runs the house", "kind": "service", "x": 200, "y": 625, "source": "homeassistant", "probe": ["10.0.0.40", 8123], "links": [{"label": "Open", "url": "http://10.0.0.40:8123/"}]},
+   {"id": "plex", "label": "Plex", "sub": "media server", "kind": "service", "x": 380, "y": 625, "source": "plex", "probe": ["10.0.0.52", 32400], "links": [{"label": "Plex", "url": "http://10.0.0.52:32400/web"}]},
+   {"id": "dns", "label": "DNS", "sub": "ad blocking", "kind": "service", "x": 560, "y": 625, "prom": {"up": "max(pihole_status)", "show": [{"label": "Blocked today", "query": "max(pihole_ads_percentage_today)", "unit": "%"}]}},
+   {"id": "apps", "label": "Apps", "sub": "Docker", "kind": "service", "x": 740, "y": 625, "prom": {"services": "probe_success{job=\"apps\"}", "label": "service", "updates": "app_update_available"}},
+   {"id": "grafana", "label": "Monitoring", "sub": "Prometheus + Grafana", "kind": "service", "x": 920, "y": 625, "probe": ["10.0.0.10", 3000], "links": [{"label": "Grafana", "url": "http://10.0.0.10:3000/", "public": "https://grafana.example.com/"}]}
+  ],
+  "links": [
+   ["internet", "firewall", "wan"], ["internet", "cloudflare", "wan"], ["firewall", "switch", "edge"], ["firewall", "ap", "lan"],
+   ["ap", "iot", "vlan"], ["switch", "pve1", "lan"], ["switch", "pve2", "lan"], ["switch", "nas", "lan"], ["switch", "gpu", "lan"],
+   ["cloudflare", "pve2", "tunnel"], ["pve1", "ha", "guest"], ["pve1", "plex", "guest"], ["pve2", "dns", "guest"],
+   ["pve2", "apps", "guest"], ["pve2", "grafana", "guest"]
+  ]
+ },
+ "surface": {
+  "zones": ["example.com"],
+  "connectors": ["10.0.0.12"],
+  "hosts": [
+   {"host": "home.example.com", "kind": "tunnel", "target": "Homeview", "origin": "http://10.0.0.10:8095"},
+   {"host": "pve.example.com", "kind": "tunnel", "target": "Proxmox console", "origin": "https://10.0.0.11:8006"},
+   {"host": "grafana.example.com", "kind": "tunnel", "target": "Grafana", "origin": "http://10.0.0.10:3000"},
+   {"host": "requests.example.com", "kind": "tunnel", "target": "Seerr", "origin": "http://10.0.0.60:5055"},
+   {"host": "www.example.com", "kind": "worker", "target": "Personal site", "public_ok": true, "note": "meant to be public"},
+   {"host": "vpn.example.com", "kind": "ddns", "target": "VPN endpoint"},
+   {"host": "mail.example.com", "kind": "thirdparty", "target": "Hosted e-mail"}
+  ],
+  "expected_ports": [32400],
+  "expected_forwards": {"Allow Plex": "Plex remote access"},
+  "fw_targets": {"10.0.0.52": "Plex"},
+  "scan_tags": {"10.0.0.11": ["proxmox"], "10.0.0.30": ["synology"], "10.0.0.10:3000": ["grafana"], "10.0.0.52:32400": ["plex"], "requests.example.com": ["overseerr", "nextjs"]},
+  "scan_forwards": [{"url": "https://10.0.0.52:32400/", "port": 32400, "label": "Plex"}],
+  "apps": {
+   "seerr": {"host": "requests.example.com", "zone": "example.com"},
+   "plex": {"url": "http://10.0.0.52:32400", "fw_rule": "Allow Plex"}
+  },
+  "settings": {"check_minutes": 30, "portscan_hours": 6}
+ }
+}

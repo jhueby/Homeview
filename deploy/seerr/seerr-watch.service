@@ -1,0 +1,19 @@
+[Unit]
+Description=Seerr accounts / sign-ins / security settings -> Prometheus textfile (for Homeview)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/seerr-watch
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+# Adjust these paths, and the matching ReadWritePaths, to your install. The databases are only read, but SQLite readers
+# in WAL mode must touch the -shm file next to them. A leading "-" means "fine if it doesn't exist".
+Environment=SEERR_DIR=/opt/seerr/config
+Environment=TAUTULLI_DB=/opt/tautulli/tautulli.db
+Environment=OUT_DIR=/var/lib/prometheus/node-exporter
+StateDirectory=seerr-watch
+ReadWritePaths=/var/lib/prometheus/node-exporter /opt/seerr/config/db -/opt/tautulli
+ProtectHome=yes
+PrivateTmp=yes

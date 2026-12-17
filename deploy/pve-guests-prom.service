@@ -1,0 +1,7 @@
+[Unit]
+Description=Export Proxmox guest status/CPU/memory for Prometheus (textfile collector)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/pve-guests-prom
+Nice=10

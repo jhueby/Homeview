@@ -1,0 +1,32 @@
+[Unit]
+Description=Homeview - read-only house + home lab view (port 8095)
+After=network-online.target prometheus.service
+Wants=network-online.target
+
+[Service]
+User=homeview
+Group=homeview
+EnvironmentFile=/etc/homeview/homeview.env
+ExecStart=/usr/bin/python3 /opt/homeview/server.py
+Restart=on-failure
+RestartSec=5
+# hardening: it only reads Home Assistant + Prometheus and serves files
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadOnlyPaths=/opt/homeview /etc/homeview
+# the only writable places: which high findings were already pushed to the phone (alerts.py), and the history
+# (outside port scans, the log of every push, the run-now trigger that `homeview-ctl` drops)
+StateDirectory=homeview-alerts homeview-history
+StateDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target

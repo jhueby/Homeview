@@ -1,0 +1,15 @@
+[Unit]
+Description=Homeview firewall collector (inbound forwards + 24h activity, read-only)
+After=network-online.target
+
+[Service]
+Type=oneshot
+# root only to read the API key in /etc/homeview/firewall.env; it never leaves that file
+ExecStart=/usr/bin/python3 /usr/local/bin/homeview-fw
+StateDirectory=homeview
+StateDirectoryMode=0755
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

@@ -1,0 +1,22 @@
+[Unit]
+Description=Homeview login-attempt counter (syslog on udp/5514)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/homeview-logins
+User=homeview
+Group=homeview
+StateDirectory=homeview-logins
+StateDirectoryMode=0755
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

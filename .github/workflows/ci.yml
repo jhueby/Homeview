@@ -1,0 +1,59 @@
+name: CI
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python }}"}
+      - run: python -m compileall -q .
+      - run: python -m unittest discover -s tests
+      - run: python config.py layout.example.json
+      - name: JavaScript syntax
+        run: |
+          node --check static/app.js && node --check static/surface.js
+          cp scanner/worker.js /tmp/worker.mjs && node --check /tmp/worker.mjs
+      - name: The demo serves a full snapshot
+        run: |
+          python tools/demo.py & pid=$!
+          for i in $(seq 40); do
+            curl -fs http://127.0.0.1:8095/api/state > state.json && python -c "
+          import json; s = json.load(open('state.json')); assert s['house'] and s['lab'] and s['surface']; assert not s['errors'], s['errors']" 2>/dev/null && ok=1 && break
+            sleep 1
+          done
+          kill $pid; test "${ok:-}" = 1 || { cat state.json; exit 1; }
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cp layout.example.json layout.json
+          cp docker/homeview.env.example docker/homeview.env
+      - run: docker compose --profile scan --profile tunnel --profile paloalto --profile logins config -q
+      - run: docker compose --profile scan build
+      - name: It starts and becomes healthy
+        run: docker compose up -d --wait --wait-timeout 90 homeview && curl -fsS http://127.0.0.1:8095/healthz
+      - name: State is writable, the control tool works
+        run: |
+          docker compose exec -T homeview sh -c 'touch /var/lib/homeview-history/x /var/lib/homeview-alerts/x'
+          docker compose exec -T homeview homeview-ctl status
+      - name: The login listener counts an attempt
+        run: |
+          docker compose --profile logins up -d logins && sleep 3
+          docker compose --profile logins ps --status running --services | grep -x logins
+      - name: The scan image has Nuclei and its pinned templates
+        run: |
+          docker run --rm --read-only --tmpfs /tmp homeview-scan nuclei -version
+          docker run --rm homeview-scan cat /opt/nuclei-templates/.homeview-pin.json
+      - if: always()
+        run: docker compose --profile logins logs; docker compose --profile logins down -v

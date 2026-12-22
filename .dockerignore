@@ -6,5 +6,6 @@
 !deploy/fw/homeview-fw.py
 !deploy/logins/homeview-logins.py
 !deploy/nuclei/homeview_scan.py
+!deploy/geo/homeview-geo-update.py
 !deploy/tools/homeview-ctl
 **/__pycache__

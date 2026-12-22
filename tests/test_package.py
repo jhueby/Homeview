@@ -133,6 +133,11 @@ class Package(unittest.TestCase):
         for f in re.findall(r'(?:src|href)="([\w.-]+\.(?:js|css|svg))"', page) + ["world.json"]:
             self.assertIn(f'"static/{f}"', shipped)
 
+    def test_docker_build_can_see_what_it_copies(self):
+        allowed = text(".dockerignore")                  # an allow-list: a COPY source that is not on it fails the build
+        for src in re.findall(r"^COPY ((?:deploy|docker)/\S+) ", text("Dockerfile"), re.M):
+            self.assertIn(f"!{src}\n", allowed)
+
     def test_site_files_are_ignored(self):
         ig = text(".gitignore")
         for p in ("/layout.json", "*.env", "/deploy/backups/"):

@@ -11,9 +11,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config  # noqa: E402
 from common import CFG, HERE, REMOTE_ENV, ROOT, have_ssh, put, run, yes  # noqa: E402
 
-CODE = ["server.py", "config.py", "surface.py", "alerts.py", "apps.py", "intel.py", "updates.py", "cfconfig.py",
-        "fingerprint.py", "haws.py", "lanscan.py",
-        "lanwatch.py", "static/index.html", "static/surface.js", "static/app.js", "static/app.css", "static/icon.svg"]
+CODE = ["server.py", "config.py", "surface.py", "alerts.py", "apps.py", "attackmap.py", "geoip.py", "intel.py", "updates.py",
+        "cfconfig.py", "fingerprint.py", "haws.py", "lanscan.py", "lanwatch.py",
+        "static/index.html", "static/surface.js", "static/attackmap.js", "static/world.json", "static/app.js", "static/app.css",
+        "static/icon.svg"]
 HEALTH = """sleep 8; systemctl is-active homeview.service
 python3 - <<'PY'
 import urllib.request
@@ -79,6 +80,16 @@ def main() -> None:
             run("install -m 640 -o root -g homeview /dev/stdin /etc/homeview/login-sources.json", stdin=read("logins", "login-sources.json"))
         run("systemctl daemon-reload; systemctl enable homeview-logins.service; systemctl restart homeview-logins.service")
         print("login listener:", run("sleep 1; systemctl is-active homeview-logins.service", check=False).stdout.strip())
+
+    if yes("ATTACK_MAP"):                                # the location database (about 60 MB) and its monthly refresh
+        put(os.path.join(HERE, "geo", "homeview-geo-update.py"), "/usr/local/bin/homeview-geo-update", "755")
+        unit("geo", "homeview-geo-update.service")
+        unit("geo", "homeview-geo-update.timer")
+        run("systemctl daemon-reload; systemctl enable --now homeview-geo-update.timer; "
+            "ls /var/lib/homeview-geo/*.mmdb >/dev/null 2>&1 || systemctl start homeview-geo-update.service", check=False)
+        print("attack map:", run("ls /var/lib/homeview-geo/*.mmdb 2>/dev/null || echo 'no location database yet, see: "
+                                 "journalctl -u homeview-geo-update'", check=False).stdout.strip(),
+              "(the tab turns on with LOKI_URL in homeview.env)")
 
     run("systemctl daemon-reload; systemctl enable homeview.service; systemctl restart homeview.service")
     check = run(HEALTH, check=False)

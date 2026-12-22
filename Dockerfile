@@ -4,7 +4,7 @@
 FROM python:3.13-slim AS homeview
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin homeview \
  && install -d -o homeview -g homeview /var/lib/homeview /var/lib/homeview-alerts /var/lib/homeview-history \
-      /var/lib/homeview-logins /var/lib/homeview-scan \
+      /var/lib/homeview-logins /var/lib/homeview-scan /var/lib/homeview-geo \
  && install -d /config
 WORKDIR /opt/homeview
 COPY *.py ./
@@ -12,6 +12,7 @@ COPY static ./static
 COPY deploy/fw/homeview-fw.py /usr/local/bin/homeview-fw
 COPY deploy/logins/homeview-logins.py /usr/local/bin/homeview-logins
 COPY deploy/nuclei/homeview_scan.py /usr/local/bin/homeview-scan
+COPY deploy/geo/homeview-geo-update.py /usr/local/bin/homeview-geo-update
 COPY deploy/tools/homeview-ctl /usr/local/bin/homeview-ctl
 COPY docker/every.sh /usr/local/bin/every
 RUN chmod 755 /usr/local/bin/homeview-* /usr/local/bin/every

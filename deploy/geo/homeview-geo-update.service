@@ -1,0 +1,17 @@
+[Unit]
+Description=Homeview - refresh the Attack map location database (DB-IP City Lite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/homeview/homeview.env
+ExecStart=/usr/bin/python3 -I /usr/local/bin/homeview-geo-update
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+StateDirectory=homeview-geo
+StateDirectoryMode=0755
+CapabilityBoundingSet=

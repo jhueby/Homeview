@@ -44,6 +44,9 @@ Then create a tunnel, put its token in `docker/tunnel.env` as `TUNNEL_TOKEN=...`
 
 **`paloalto`: firewall collector.** Copy `deploy/fw/firewall.env.example` to `docker/firewall.env` and fill it in.
 
+**`attackmap`: location database for the Attack map tab.** Downloads DB-IP City Lite (about 60 MB) right away and refreshes it monthly.
+The tab itself turns on with `LOKI_URL` in `docker/homeview.env` ([how](CONFIGURATION.md#attack-map)).
+
 **`logins`: failed-login counter.** Listens for syslog on UDP 5514. Copy `deploy/logins/login-sources.example.json` to
 `deploy/logins/login-sources.json`, edit it, and uncomment its line in `compose.yaml`. Docker may show every sender as the bridge address, so limit who can
 reach the port in your firewall.

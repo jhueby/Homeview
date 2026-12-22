@@ -20,6 +20,7 @@
       <button role="tab" data-tab="house" aria-selected="true">House</button>
       <button role="tab" data-tab="lab" aria-selected="false">Lab</button>
       <button role="tab" data-tab="surface" aria-selected="false">Attack surface</button>
+      <button role="tab" data-tab="attack" aria-selected="false">Attack map</button>
     </nav>
     <div id="chips" class="chips"></div>
     <div class="live" title="Live: refreshes every 5 seconds"><span id="dot" class="dot"></span><span id="clock"></span></div>
@@ -36,6 +37,12 @@
         <div class="legend" id="slegend"></div></div>
       <aside id="drawer-surface" class="drawer" aria-live="polite"></aside>
     </section>
+    <section id="view-attack" class="view" aria-label="Attack map">
+      <div class="stage"><div class="am-hudrow"><span id="amclock" class="am-clock">Live</span><span id="amhud" class="am-hud"></span></div>
+        <svg id="attacksvg" viewBox="0 141 1000 558" role="img" aria-label="World map of outside connections reaching the edge firewall"></svg>
+        <div class="legend" id="alegend"></div></div>
+      <aside id="drawer-attack" class="drawer" aria-live="off"></aside>
+    </section>
     <section id="view-lab" class="view" aria-label="Lab">
       <div class="stage"><svg id="labsvg" viewBox="0 0 1400 760" role="img" aria-label="Home lab map"></svg>
         <div class="legend" id="llegend"></div></div>
@@ -45,6 +52,7 @@
 
   <div id="tip" class="tip" role="tooltip"></div>
   <script src="surface.js"></script>
+  <script src="attackmap.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

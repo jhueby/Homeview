@@ -59,25 +59,31 @@ def plan(findings: list[dict], prev: set | None) -> dict:
             "seed": [], "cleared": sorted(prev - set(highs))}
 
 
+def _link(tag: str) -> str:
+    """Where a tap on the notification lands: the Lab tab for new devices, the Attack surface tab for the rest."""
+    return LINK.rstrip("/") + ("/#lab" if tag == "hv-lan" else "/#surface") if LINK else ""
+
+
 def payload(title: str, message: str, tag: str) -> tuple[bytes, dict]:
     """(body, headers) for ALERT_FORMAT. Addresses are masked whatever the destination: it may be someone else's server."""
+    link = _link(tag)
     title, message = IPV4.sub("x.x.x.x", title)[:120], IPV4.sub("x.x.x.x", message)[:700]
     hdr = {"Content-Type": "application/json", "User-Agent": "homeview"}
     if FORMAT == "ntfy":
         hdr = {"Title": title.encode("ascii", "replace").decode(), "Priority": "high", "Tags": "shield", "User-Agent": "homeview"}
-        if LINK:
-            hdr["Click"] = LINK
+        if link:
+            hdr["Click"] = link
         if os.environ.get("ALERT_TOKEN"):
             hdr["Authorization"] = f"Bearer {os.environ['ALERT_TOKEN']}"
         return message.encode(), hdr
     if FORMAT == "discord":                              # finding text can quote a stranger's banner: never let it ping anyone
-        text = f"**{title}**\n{message}" + (f"\n{LINK}" if LINK else "")
+        text = f"**{title}**\n{message}" + (f"\n{link}" if link else "")
         return json.dumps({"content": text, "allowed_mentions": {"parse": []}}).encode(), hdr
     if FORMAT == "slack":
         safe = [x.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") for x in (title, message)]
-        return json.dumps({"text": f"*{safe[0]}*\n{safe[1]}" + (f"\n<{LINK}>" if LINK else "")}).encode(), hdr
+        return json.dumps({"text": f"*{safe[0]}*\n{safe[1]}" + (f"\n<{link}>" if link else "")}).encode(), hdr
     return json.dumps({"title": title, "message": message, "priority": "high", "tag": tag, "group": "attack surface",
-                       "url": LINK}).encode(), hdr
+                       "url": link}).encode(), hdr
 
 
 def _post(title: str, message: str, tag: str) -> None:

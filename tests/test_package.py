@@ -72,6 +72,13 @@ class Alerts(unittest.TestCase):
         self.assertNotIn("<!channel>", json.loads(self.body("slack")[0])["text"])
         self.assertEqual(json.loads(self.body("discord")[0])["allowed_mentions"], {"parse": []})
 
+    def test_link_opens_the_tab_it_is_about(self):
+        self.assertEqual(json.loads(self.body("json")[0])["url"], "https://home.example.com/#surface")
+        with mock.patch.object(alerts, "LINK", "https://home.example.com"):
+            self.assertEqual(alerts._link("hv-lan"), "https://home.example.com/#lab")
+        with mock.patch.object(alerts, "LINK", ""):
+            self.assertEqual(alerts._link("hv-lan"), "")
+
     def test_ntfy_headers_survive_odd_titles(self):
         hdr = self.body("ntfy", title="café — open")[1]
         hdr["Title"].encode("latin-1")
@@ -120,6 +127,11 @@ class Package(unittest.TestCase):
         for f in os.listdir(ROOT):
             if f.endswith(".py"):
                 self.assertIn(f'"{f}"', shipped)
+
+    def test_deploy_ships_what_the_page_loads(self):
+        shipped, page = text("deploy", "deploy.py"), text("static", "index.html")
+        for f in re.findall(r'(?:src|href)="([\w.-]+\.(?:js|css|svg))"', page) + ["world.json"]:
+            self.assertIn(f'"static/{f}"', shipped)
 
     def test_site_files_are_ignored(self):
         ig = text(".gitignore")

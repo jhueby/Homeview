@@ -177,6 +177,7 @@ def describe(d: dict) -> list[str]:
         on(env("ALERT_URL"), "Phone / chat alerts", "ALERT_URL"),
         on(d["lab"]["nodes"], f"Lab tab: {len(d['lab']['nodes'])} node(s)", "lab.nodes is empty"),
         on(d["lab"].get("watch", {}).get("networks"), "New-device watch", "lab.watch.networks"),
+        on(env("LOKI_URL"), "Attack map tab", "LOKI_URL"),
         on(env("HA_TOKEN"), f"House tab: {len(d['house']['rooms'])} room(s)", "HA_URL + HA_TOKEN"),
         on((sf.get("apps") or {}).get("seerr"), "Seerr watch", "surface.apps.seerr"),
         on((sf.get("apps") or {}).get("plex"), "Plex watch", "surface.apps.plex"),

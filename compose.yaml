@@ -32,6 +32,7 @@ services:
       - firewall:/var/lib/homeview:ro
       - logins:/var/lib/homeview-logins:ro
       - scan:/var/lib/homeview-scan:ro
+      - geo:/var/lib/homeview-geo:ro
 
   # --profile tunnel: publish through Cloudflare. TUNNEL_TOKEN goes in docker/tunnel.env; in the dashboard, create the Access
   # app FIRST, then point the public hostname at http://homeview:8095.
@@ -74,6 +75,17 @@ services:
         required: false
     volumes: ["firewall:/var/lib/homeview"]
 
+  # --profile attackmap: the location database behind the Attack map tab (DB-IP City Lite, about 60 MB), now and then
+  # monthly. The tab itself turns on with LOKI_URL in docker/homeview.env.
+  geo:
+    <<: *hardened
+    profiles: [attackmap]
+    build: {context: ., target: homeview}
+    image: homeview
+    command: [every, "2592000", /var/lib/homeview-geo/.last, python, -I, /usr/local/bin/homeview-geo-update]
+    healthcheck: {disable: true}
+    volumes: ["geo:/var/lib/homeview-geo"]
+
   # --profile logins: count login attempts from the syslog your devices send to UDP 5514
   logins:
     <<: *hardened
@@ -95,3 +107,4 @@ volumes:
   firewall:
   logins:
   scan:
+  geo:

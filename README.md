@@ -7,6 +7,7 @@ One read-only page for a house, a home lab, and everything either of them shows 
 | Tab | What it shows | Needs |
 |---|---|---|
 | **Attack surface** | What an outsider can see and reach: your public names, open ports, port forwards, versions and known vulnerabilities, as a ranked list of findings | a Cloudflare account |
+| **Attack map** | Outside connections reaching your firewall, animated on a world map: the last hour live, with top countries, ports and firewall rules | the firewall's traffic log in Loki |
 | **Lab** | A live map of hosts, NAS, services and the links between them, with history charts | Prometheus |
 | **House** | A cutaway of the house: temperature, lights, motion, cameras | Home Assistant |
 
@@ -22,6 +23,8 @@ python tools/demo.py      # then open http://127.0.0.1:8095/
 | Lab | House |
 |---|---|
 | ![Lab tab, demo data](docs/img/lab.png) | ![House tab, demo data](docs/img/house.png) |
+
+![Attack map tab, demo data](docs/img/attack.png)
 
 ## What the Attack surface tab checks
 
@@ -77,6 +80,8 @@ New high-severity findings and new devices can go to your phone through Home Ass
 - The firewall collector reads Palo Alto PAN-OS. For another brand, write the same JSON file
   ([format](docs/CONFIGURATION.md#another-firewall)) and the rest works.
 - The outside scan is TCP, over IPv4 or IPv6, whichever your Homeview host uses to reach the internet. Cloudflare Workers can't test UDP or port 25.
+- The Attack map reads `key=value` log lines from Loki ([format](docs/CONFIGURATION.md#attack-map)) and shows only what the firewall logs.
+  Places come from a free city-level database and are approximate.
 - Host update counts need node_exporter's apt collector, so Debian, Ubuntu and Proxmox.
 
 ## Development
@@ -85,6 +90,8 @@ New high-severity findings and new devices can go to your phone through Home Ass
 python -m unittest discover -s tests
 ```
 
-`server.py` polls the sources and serves one snapshot at `/api/state`; `surface.py` and the modules it calls produce the findings; `static/` draws them.
+`server.py` polls the sources and serves one snapshot at `/api/state`; `surface.py` and the modules it calls produce the findings; `attackmap.py` serves the
+Attack map's last hour at `/api/attackmap`; `static/` draws them.
 
-MIT licensed. Not affiliated with Cloudflare, Home Assistant, Plex, Palo Alto Networks or ProjectDiscovery.
+MIT licensed. Not affiliated with Cloudflare, Home Assistant, Plex, Palo Alto Networks, Grafana Labs, DB-IP or ProjectDiscovery.
+The world outline is from [Natural Earth](https://www.naturalearthdata.com/) (public domain), via [world-atlas](https://github.com/topojson/world-atlas).

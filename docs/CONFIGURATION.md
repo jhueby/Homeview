@@ -190,7 +190,46 @@ Each new high finding is pushed once, and again only if it goes away and comes b
 | `discord`, `slack` | an incoming-webhook URL |
 | `json` | any endpoint; receives `{title, message, priority, tag, group, url}` |
 
-`ALERT_LINK` is the page a notification opens.
+`ALERT_LINK` is Homeview's own address. A notification opens the tab it is about: Lab for a new device, Attack surface for the rest.
+
+## Attack map
+
+Outside connections that reach your firewall, drawn as arcs on a world map: the last hour, live, with a replay. It needs two things.
+
+**The firewall's traffic log in [Loki](https://grafana.com/oss/loki/).** Homeview asks Loki for new lines every 8 seconds and reads `key=value` fields from each:
+
+| Field | Meaning |
+|---|---|
+| `src` | source address. Required; lines from private addresses are skipped |
+| `dport`, `proto` | destination port and protocol |
+| `action` | `allow` counts as let in, anything else as blocked |
+| `rule`, `app` | shown in the side panel |
+| `from` | source zone; only used with `ATTACKMAP_ZONE` |
+| `subtype` | lines with `subtype=start` are skipped, so a session logged at its start and its end counts once |
+| `dst` | used to place "Home" on the map; never sent to the page |
+
+On a Palo Alto firewall that is a custom traffic log format on the syslog server profile, for example:
+
+```
+type=traffic subtype=$subtype src=$src dst=$dst dport=$dport proto=$proto app=$app action=$action rule="$rule" from=$from to=$to
+```
+
+Only what the firewall logs can appear: traffic handled by a rule with logging off is invisible.
+
+In `homeview.env`:
+
+| Variable | |
+|---|---|
+| `LOKI_URL` | Loki's address, such as `http://10.0.0.10:3100`. Without it there is no Attack map tab |
+| `ATTACKMAP_QUERY` | LogQL that selects those lines. Default `{job="firewall"}`. Env files can drop double quotes, so write strings with backticks: ``{job=`firewall`, log_type=`traffic`}`` |
+| `ATTACKMAP_ZONE` | keep only lines whose `from=` is this zone, such as `WAN` |
+| `GEO_DB` | where the location database is. Default `/var/lib/homeview-geo/dbip-city-lite.mmdb` |
+
+**A location database.** [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) is free under CC BY 4.0; the tab's legend carries the credit that licence asks for.
+`homeview-geo-update` downloads it (about 60 MB) and refreshes it monthly: `ATTACK_MAP=yes` in `site.env` with systemd, the `attackmap` profile
+with Docker. Places are approximate, city level at best.
+
+The page receives source addresses and places. Your own address is not part of it.
 
 ## Login sources
 

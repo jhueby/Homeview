@@ -20,14 +20,14 @@ jobs:
       - run: python config.py layout.example.json
       - name: JavaScript syntax
         run: |
-          node --check static/app.js && node --check static/surface.js
+          node --check static/app.js && node --check static/surface.js && node --check static/attackmap.js
           cp scanner/worker.js /tmp/worker.mjs && node --check /tmp/worker.mjs
       - name: The demo serves a full snapshot
         run: |
           python tools/demo.py & pid=$!
           for i in $(seq 40); do
             curl -fs http://127.0.0.1:8095/api/state > state.json && python -c "
-          import json; s = json.load(open('state.json')); assert s['house'] and s['lab'] and s['surface']; assert not s['errors'], s['errors']" 2>/dev/null && ok=1 && break
+          import json; s = json.load(open('state.json')); assert s['house'] and s['lab'] and s['surface'] and s['attack']['total']; assert not s['errors'], s['errors']" 2>/dev/null && ok=1 && break
             sleep 1
           done
           kill $pid; test "${ok:-}" = 1 || { cat state.json; exit 1; }
@@ -39,7 +39,7 @@ jobs:
       - run: |
           cp layout.example.json layout.json
           cp docker/homeview.env.example docker/homeview.env
-      - run: docker compose --profile scan --profile tunnel --profile paloalto --profile logins config -q
+      - run: docker compose --profile scan --profile tunnel --profile paloalto --profile logins --profile attackmap config -q
       - run: docker compose --profile scan build
       - name: It starts and becomes healthy
         run: docker compose up -d --wait --wait-timeout 90 homeview && curl -fsS http://127.0.0.1:8095/healthz

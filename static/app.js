@@ -9,7 +9,7 @@ const NS = "http://www.w3.org/2000/svg";
 // a Home button, and touches reported up to the parent page by postMessage (they don't cross the frame otherwise).
 const KIOSK = new URLSearchParams(location.search).has("kiosk");
 const EMBEDDED = window.parent !== window;
-const S = { data: null, tab: "house", sel: { house: null, lab: null, surface: null }, hours: 24, guest: null, stopped: false,
+const S = { data: null, tab: "house", sel: { house: null, lab: null, surface: null, attack: null }, hours: 24, guest: null, stopped: false,
             fails: 0, keys: { house: "", lab: "" }, cache: new Map() };
 
 // ------------------------------------------------------------------------------------ formatting
@@ -119,7 +119,7 @@ function tick() { $("#clock").textContent = new Date().toLocaleTimeString([], { 
 function setTab(tab) {
   S.tab = tab;
   for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
-  for (const t of ["house", "lab", "surface"]) $(`#view-${t}`).classList.toggle("on", tab === t);
+  for (const t of ["house", "lab", "surface", "attack"]) $(`#view-${t}`).classList.toggle("on", tab === t);
   history.replaceState(null, "", `#${tab}`);
   S.keys[tab] = "";                                   // redraw that tab's panel
   render();
@@ -128,13 +128,14 @@ function setTab(tab) {
 function render() {
   if (!S.data) return;
   const feat = S.data.features || {};                  // tabs with nothing configured behind them are hidden
-  for (const t of ["house", "lab"]) document.querySelector(`.tabs [data-tab="${t}"]`).hidden = feat[t] === false;
+  for (const t of ["house", "lab", "attack"]) document.querySelector(`.tabs [data-tab="${t}"]`).hidden = feat[t] === false;
   if (feat[S.tab] === false && !KIOSK) return setTab("surface");
   const where = $("#where");
   where.hidden = !S.data.external;
   where.textContent = "External · via Cloudflare";
   renderChips();
   if (S.tab === "surface") { renderSurface(); renderDrawer("surface"); return; }
+  if (S.tab === "attack") { renderAttack(); return; }
   if (S.tab === "house") { renderHouse(); renderDrawer("house"); }
   else { renderLab(); renderDrawer("lab"); }
 }
@@ -174,6 +175,8 @@ function renderChips() {
     const top_ = sv.high ? ["high", "var(--down)"] : sv.medium ? ["medium", "var(--tunnel)"] : null;
     out.push(`<span class="chip click" data-go="surface" title="External attack surface"><span class="sd" style="background:${top_ ? top_[1] : "var(--up)"}"></span>Exposure <b>${top_ ? `${sv[top_[0]]} ${top_[0]}` : "clean"}</b></span>`);
   }
+  const am = S.data.attack;
+  if (am?.ok && am.total != null) out.push(`<span class="chip click" data-go="attack" title="Outside connections reaching the edge firewall in the last hour"><span class="sd" style="background:#ff6b61"></span>Inbound <b>${Number(am.total).toLocaleString()}</b>/h</span>`);
   $("#chips").innerHTML = out.join("");
 }
 function weatherIcon(s) {
@@ -836,7 +839,9 @@ if (KIOSK) {
     quiet = setTimeout(() => S.sel.house && select("house", null), 90000);
   }, { capture: true, passive: true });
 }
-const tabFromHash = () => KIOSK ? "house" : ({ "#lab": "lab", "#surface": "surface" }[location.hash] || "house");
+// the header grows when its chips wrap onto a second row; keep the page exactly one screen tall
+if (!KIOSK && window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--top", `${$(".top").offsetHeight}px`)).observe($(".top"));
+const tabFromHash = () => KIOSK ? "house" : ({ "#lab": "lab", "#surface": "surface", "#attack": "attack" }[location.hash] || "house");
 addEventListener("hashchange", () => { const t = tabFromHash(); if (t !== S.tab) setTab(t); });
 setTab(tabFromHash());
 tick(); setInterval(tick, 1000);

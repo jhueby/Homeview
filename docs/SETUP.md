@@ -28,6 +28,7 @@ Settings live on the host in `/etc/homeview/homeview.env`, which is created once
 | Outside port scan | `python deploy/deploy_scanner.py` deploys the Worker and a shared secret. Run it again to rotate the secret |
 | Weekly vulnerability scan | `python deploy/install_nuclei.py --dry-run` installs it and prints the plan. `--run` starts a scan now |
 | Alerts | [Configuration: alerts](CONFIGURATION.md#alerts). Test with `homeview-ctl test-alert` |
+| Attack map | `LOKI_URL` in `homeview.env` and `ATTACK_MAP=yes` in `site.env`, then run `deploy.py` ([how](CONFIGURATION.md#attack-map)) |
 | Palo Alto firewall | `PALO_ALTO_COLLECTOR=yes` in `site.env`, run `deploy.py`, then follow what it prints |
 | Failed logins from syslog | `LOGIN_LISTENER=yes` in `site.env`; describe your devices in `deploy/logins/login-sources.json` ([how](CONFIGURATION.md#login-sources)) |
 | VM and container lists | Copy `deploy/pve-guests-prom.py` to `/usr/local/bin/pve-guests-prom` on each Proxmox host, plus its `.service` and `.timer`. Needs node_exporter's textfile collector |

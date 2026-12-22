@@ -29,6 +29,7 @@ from pathlib import Path
 
 import alerts
 import apps
+import attackmap
 import config
 import haws
 import intel
@@ -739,8 +740,14 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     snap = dict(STATE)
                 snap["external"] = self._external()
-                snap["features"] = {"house": bool(HA_TOKEN), "lab": bool(LAYOUT["lab"]["nodes"])}
+                snap["features"] = {"house": bool(HA_TOKEN), "lab": bool(LAYOUT["lab"]["nodes"]), "attack": attackmap.ENABLED}
+                snap["attack"] = attackmap.summary() if attackmap.ENABLED else None
                 return self._json(redact(snap, snap["external"]))
+            if u.path == "/api/attackmap":
+                if not attackmap.ENABLED:
+                    return self._send(404, b"the attack map is off (LOKI_URL is not set)\n", "text/plain")
+                num = lambda k, hi: max(0, min(hi, int(one(k, "0")))) if (one(k, "0") or "").isdigit() else 0  # noqa: E731
+                return self._json(attackmap.snapshot(num("since", 10**12), num("limit", 3000) or 300, num("epoch", 10**15)))
             if u.path == "/api/history/prom":
                 return self._json(prom_history(one("key", ""), one("node", ""), one("vmid"), hours))
             if u.path == "/api/history/ha":
@@ -786,6 +793,8 @@ def main():
     threading.Thread(target=poll_loop, daemon=True).start()
     threading.Thread(target=probe_loop, daemon=True).start()
     threading.Thread(target=surface_loop, daemon=True).start()
+    if attackmap.ENABLED:
+        threading.Thread(target=attackmap.loop, daemon=True).start()
     threading.Thread(target=lanwatch.loop, args=(LAYOUT["lab"], alerts.notify), daemon=True).start()
     bind, port = os.environ.get("BIND", "0.0.0.0"), int(os.environ.get("PORT", "8095"))
     srv = ThreadingHTTPServer((bind, port), Handler)

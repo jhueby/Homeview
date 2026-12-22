@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import random
 import sys
 import tempfile
 import time
@@ -26,6 +27,7 @@ os.environ.setdefault("LAYOUT", os.path.join(ROOT, "layout.example.json"))
 os.environ.setdefault("BIND", "127.0.0.1")
 
 import apps  # noqa: E402
+import attackmap  # noqa: E402
 import intel  # noqa: E402
 import lanwatch  # noqa: E402
 import server  # noqa: E402
@@ -190,12 +192,52 @@ def write_files() -> None:
                 "regions": {"NL": 40, "US": 30}} for i, d in enumerate(days)}}}}, fh)
 
 
+# ------------------------------------------------------------------------------------------ attack map
+PLACES = [("Amsterdam", "The Netherlands", "NL", 52.37, 4.9, 9), ("Frankfurt", "Germany", "DE", 50.11, 8.68, 7),
+          ("London", "United Kingdom", "GB", 51.51, -0.13, 6), ("Paris", "France", "FR", 48.86, 2.35, 4),
+          ("Warsaw", "Poland", "PL", 52.23, 21.01, 2), ("Sofia", "Bulgaria", "BG", 42.7, 23.32, 3),
+          ("Ashburn", "United States", "US", 39.04, -77.49, 9), ("San Jose", "United States", "US", 37.34, -121.89, 5),
+          ("Toronto", "Canada", "CA", 43.65, -79.38, 3), ("Sao Paulo", "Brazil", "BR", -23.55, -46.63, 3),
+          ("Singapore", "Singapore", "SG", 1.35, 103.82, 5), ("Hong Kong", "Hong Kong", "HK", 22.32, 114.17, 5),
+          ("Tokyo", "Japan", "JP", 35.68, 139.69, 3), ("Seoul", "South Korea", "KR", 37.57, 126.98, 3),
+          ("Beijing", "China", "CN", 39.9, 116.4, 6), ("Mumbai", "India", "IN", 19.08, 72.88, 3),
+          ("Sydney", "Australia", "AU", -33.87, 151.21, 2), ("Johannesburg", "South Africa", "ZA", -26.2, 28.05, 1)]
+PORTS = [(22, "tcp", 8), (23, "tcp", 6), (80, "tcp", 6), (443, "tcp", 7), (445, "tcp", 5), (3389, "tcp", 5), (8080, "tcp", 3),
+         (5060, "udp", 2), (6379, "tcp", 2), (8443, "tcp", 2)]
+
+
+def attack_event(rng: random.Random, t: float) -> dict:
+    city, country, cc, lat, lon, _ = rng.choices(PLACES, [p[5] for p in PLACES])[0]
+    allowed = rng.random() < 0.05
+    port, proto, _ = (32400, "tcp", 0) if allowed else rng.choices(PORTS, [p[2] for p in PORTS])[0]
+    return {"src": f"198.51.100.{rng.randrange(1, 255)}", "dport": port, "proto": proto, "app": "plex" if allowed else "",
+            "rule": "Allow Plex" if allowed else rng.choice(["Block lists", "Block lists", "Default deny"]), "blocked": not allowed,
+            "lat": lat + rng.choice((0, 0, 0.6, -0.8)), "lon": lon + rng.choice((0, 0, 1.1, -0.9)), "cc": cc, "country": country,
+            "city": city, "t": int(t * 1000)}
+
+
+def attack_loop() -> None:
+    """A made-up hour of inbound connections, then a new one every few seconds."""
+    rng = random.Random(7)
+    attackmap.STATUS.update(home={"lat": 39.1, "lon": -94.58}, geo_built=int(NOW))
+    t = time.time() - attackmap.WINDOW_S
+    while t < time.time():
+        attackmap.add(attack_event(rng, t))
+        t += rng.expovariate(1 / 11)
+    while True:
+        attackmap.STATUS["updated"] = int(time.time() * 1000)
+        attackmap.trim(time.time())
+        time.sleep(rng.uniform(0.6, 4))
+        attackmap.add(attack_event(rng, time.time()))
+
+
 def main() -> None:
     server.ha_ws, server.ha_get, server.prom_query, server.prom_range = ha_ws, ha_get, prom_query, prom_range
     server.tcp_alive = lambda *_: True
     surface.run, surface._get, apps._get, intel._get = surface_run, no_network, no_network, no_network
     server.LAYOUT["surface"]["apps"] = {}              # the Seerr / Plex watch asks real services, so it stays out of the demo
     lanwatch.loop = lambda *_: None
+    attackmap.ENABLED, attackmap.loop = True, attack_loop
     lanwatch.VIEW.update(network())
     write_files()
     server.main()

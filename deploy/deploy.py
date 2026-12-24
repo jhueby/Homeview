@@ -13,7 +13,7 @@ from common import CFG, HERE, REMOTE_ENV, ROOT, have_ssh, put, run, yes  # noqa:
 
 CODE = ["server.py", "config.py", "surface.py", "alerts.py", "apps.py", "attackmap.py", "geoip.py", "intel.py", "updates.py",
         "cfconfig.py", "fingerprint.py", "haws.py", "lanscan.py", "lanwatch.py",
-        "static/index.html", "static/surface.js", "static/attackmap.js", "static/world.json", "static/app.js", "static/app.css",
+        "static/index.html", "static/surface.js", "static/attackmap.js", "static/world.json", "static/house3d.js", "static/app.js", "static/app.css",
         "static/icon.svg"]
 HEALTH = """sleep 8; systemctl is-active homeview.service
 python3 - <<'PY'

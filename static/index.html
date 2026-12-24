@@ -28,7 +28,11 @@
 
   <main>
     <section id="view-house" class="view on" aria-label="House">
-      <div class="stage"><svg id="housesvg" viewBox="0 0 1000 560" role="img" aria-label="House cutaway"></svg>
+      <div class="stage">
+        <div id="h3d" class="h3d" hidden><canvas id="housegl" role="img" aria-label="The house in 3D, cut open at the front. Drag to turn it."></canvas><div id="h3labels"></div>
+          <div class="h3bar"><span class="seg" role="group" aria-label="What the rooms show"><button data-h3="light" aria-pressed="true">Lighting</button><button data-h3="temp" aria-pressed="false">Temperature</button></span>
+            <span id="h3scale" class="h3scale" hidden><b></b><i class="grad"></i><b></b></span><button id="h3home" class="h3btn" hidden>Reset view</button></div></div>
+        <svg id="housesvg" viewBox="0 0 1000 560" role="img" aria-label="House cutaway"></svg>
         <div class="legend" id="hlegend"></div></div>
       <aside id="drawer-house" class="drawer" aria-live="polite"></aside>
     </section>
@@ -53,6 +57,7 @@
   <div id="tip" class="tip" role="tooltip"></div>
   <script src="surface.js"></script>
   <script src="attackmap.js"></script>
+  <script src="house3d.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

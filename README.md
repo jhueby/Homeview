@@ -9,7 +9,7 @@ One read-only page for a house, a home lab, and everything either of them shows 
 | **Attack surface** | What an outsider can see and reach: your public names, open ports, port forwards, versions and known vulnerabilities, as a ranked list of findings | a Cloudflare account |
 | **Attack map** | Outside connections reaching your firewall, animated on a world map: the last hour live, with top countries, ports and firewall rules | the firewall's traffic log in Loki |
 | **Lab** | A live map of hosts, NAS, services and the links between them, with history charts | Prometheus |
-| **House** | A cutaway of the house: temperature, lights, motion, cameras | Home Assistant |
+| **House** | Your house as a 3D cutaway, lit by your actual lamps, sun and weather: temperature, lights, motion, cameras | Home Assistant |
 
 Each tab works without the others; a tab with nothing behind it is hidden. Homeview is Python's standard library and plain
 JavaScript: no packages, no build step, no database.

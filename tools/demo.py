@@ -56,12 +56,13 @@ def entities() -> list[dict]:
     day = datetime.now(timezone.utc) + timedelta(hours=5)
     return [
         ent("weather.home", "partlycloudy", "Home", temperature=11, temperature_unit="°C", humidity=68, wind_speed=12),
-        ent("sun.sun", "above_horizon", "Sun", elevation=24, next_setting=day.isoformat(), next_rising=day.isoformat()),
+        ent("sun.sun", "above_horizon", "Sun", elevation=float(os.environ.get("DEMO_SUN", 24)), azimuth=225, next_setting=day.isoformat(), next_rising=day.isoformat()),
         ent("person.alex", "home", "Alex"), ent("person.sam", "not_home", "Sam"),
         *climate_sensors("bedroom", "Bedroom", 18.4, 52), *climate_sensors("bathroom", "Bathroom", 22.1, 64),
         *climate_sensors("office", "Office", 23.6, 41), *climate_sensors("living_room", "Living room", 20.8, 45),
         ent("light.bedroom", "off", "Bedroom ceiling", "bedroom"), ent("light.desk", "on", "Desk lamp", "office", brightness=200),
         ent("light.sofa", "on", "Sofa lamp", "living_room", brightness=120), ent("light.ceiling", "off", "Ceiling", "living_room"),
+        ent("switch.fireplace", "on", "Fireplace"),
         ent("light.counter", "on", "Counter", "kitchen", brightness=255),
         ent("media_player.tv", "playing", "TV", "living_room", media_title="A nature film", app_name="Plex", device_class="tv"),
         ent("binary_sensor.office_motion", "on", "Office motion", "office", device_class="motion"),
@@ -85,7 +86,13 @@ def ha_get(path, timeout=10):
     if path == "/api/states":
         return entities()
     end = datetime.now(timezone.utc)
-    return [[{"state": f"{20 + 1.6 * math.sin(i / 14):.1f}", "last_changed": (end - timedelta(minutes=12 * (120 - i))).isoformat()}
+    e = next((e for e in entities() if f"filter_entity_id={e['entity_id']}" in path), None)
+    try:
+        mid = float(e["state"])
+    except (TypeError, ValueError):
+        mid = 20.0
+    lag = sum(map(ord, e["entity_id"])) % 40 if e else 0
+    return [[{"state": f"{mid + 0.9 * (math.sin((i - lag) / 14) - math.sin((119 - lag) / 14)):.1f}", "last_changed": (end - timedelta(minutes=12 * (120 - i))).isoformat()}
              for i in range(120)]]
 
 

@@ -6,6 +6,7 @@
    {"id": "outside", "label": "Outside"}
   ],
   "roofs": ["180,130 480,50 780,130"],
+  "chimney": [610, 60, 24, 44],
   "globals": {"weather": "weather.home", "sun": "sun.sun", "persons": ["person.alex", "person.sam"]},
   "hide_entities": [],
   "hide_prefixes": ["sensor.phone_"],
@@ -13,7 +14,8 @@
    {"id": "bedroom", "label": "Bedroom", "level": "upper", "areas": ["bedroom"], "shape": {"x": 200, "y": 130, "w": 200, "h": 130}},
    {"id": "bath", "label": "Bathroom", "level": "upper", "areas": ["bathroom"], "shape": {"x": 400, "y": 130, "w": 140, "h": 130}},
    {"id": "office", "label": "Office", "level": "upper", "areas": ["office"], "shape": {"x": 540, "y": 130, "w": 220, "h": 130}},
-   {"id": "living", "label": "Living room", "level": "main", "areas": ["living_room"], "tv": true, "shape": {"x": 200, "y": 260, "w": 250, "h": 140}},
+   {"id": "living", "label": "Living room", "level": "main", "areas": ["living_room"], "tv": true,
+    "props": [{"prop": "fireplace", "entity": "switch.fireplace", "name": "Fireplace"}], "shape": {"x": 200, "y": 260, "w": 250, "h": 140}},
    {"id": "kitchen", "label": "Kitchen", "level": "main", "areas": ["kitchen"], "entities": ["climate.thermostat"], "shape": {"x": 490, "y": 260, "w": 270, "h": 140}},
    {"id": "front", "label": "Front door", "level": "outside", "type": "door", "entities": ["light.porch"], "cameras": ["camera.doorbell"], "shape": {"x": 453, "y": 336, "w": 34, "h": 64}},
    {"id": "garden", "label": "Garden", "level": "outside", "type": "yard", "areas": ["garden"], "cameras": ["camera.garden"], "shape": {"x": 840, "y": 290, "w": 120, "h": 110}}

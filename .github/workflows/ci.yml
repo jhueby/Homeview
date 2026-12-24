@@ -20,7 +20,7 @@ jobs:
       - run: python config.py layout.example.json
       - name: JavaScript syntax
         run: |
-          node --check static/app.js && node --check static/surface.js && node --check static/attackmap.js
+          node --check static/app.js && node --check static/house3d.js && node --check static/surface.js && node --check static/attackmap.js
           cp scanner/worker.js /tmp/worker.mjs && node --check /tmp/worker.mjs
       - name: The demo serves a full snapshot
         run: |

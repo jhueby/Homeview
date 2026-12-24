@@ -249,3 +249,38 @@ body.kiosk .drawer { border-top: 0; border-left: 1px solid var(--line); padding:
   body.kiosk .view.on { grid-template-columns: 1fr; grid-template-rows: auto auto; }
   body.kiosk .drawer { border-left: 0; border-top: 1px solid var(--line); }
 }
+/* ---------------------------------------------------------------- the house in 3D */
+.h3d { position: relative; flex: 1 1 0; min-height: 0; border-radius: 14px; overflow: hidden; background: #070c15; }
+.h3d[hidden] { display: none; }
+.h3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
+.h3d canvas:active { cursor: grabbing !important; }
+#h3labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.h3l { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 0; border-radius: 999px; pointer-events: auto; cursor: pointer;
+  background: rgba(8,13,22,.66); color: #eef3fa; font-size: 12.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; will-change: transform; }
+.h3l b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.h3l:hover { background: rgba(8,13,22,.92); } .h3l:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mv { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #7ee0ff; box-shadow: 0 0 0 3px rgba(126,224,255,.22); }
+.h3bar { position: absolute; left: 14px; bottom: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.seg { display: inline-flex; gap: 3px; padding: 3px; border-radius: 11px; background: rgba(8,13,22,.72); }
+.seg button, .h3btn { border: 0; border-radius: 8px; padding: 7px 13px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 700; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.h3btn { background: rgba(8,13,22,.72); color: var(--text); padding: 10px 14px; } .h3btn[hidden] { display: none; } .h3btn:hover { background: rgba(8,13,22,.95); }
+.h3scale { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 11px; background: rgba(8,13,22,.72); font-size: 12.5px; } .h3scale[hidden] { display: none; }
+.h3scale .grad { width: 110px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, hsl(215 72% 50%), hsl(185 72% 50%), hsl(145 72% 50%), hsl(95 72% 50%), hsl(40 72% 50%), hsl(6 72% 50%)); }
+/* the house panel */
+.lede { margin: 2px 0 14px; color: var(--soft); font-size: 14.5px; line-height: 1.5; text-wrap: pretty; }
+.thermo { display: flex; align-items: center; gap: 14px; padding: 12px 15px; border-radius: 14px; background: var(--panel2); color: var(--soft); font-size: 13.5px; }
+.thermo .t { font-size: 38px; font-weight: 800; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; } .thermo b { color: var(--text); font-size: 15px; }
+.thermo.heating { background: linear-gradient(100deg, #4a2614, #2a1c1c); } .thermo.cooling { background: linear-gradient(100deg, #12355a, #14243a); }
+#drawer-house h3 { font-size: 12.5px; letter-spacing: 0; text-transform: none; color: var(--soft); }
+.rm { display: grid; grid-template-columns: minmax(0,1fr) auto 52px; align-items: center; gap: 1px 10px; width: calc(100% + 20px); margin: 0 -10px; padding: 8px 10px; border: 0; border-radius: 10px;
+  background: transparent; text-align: left; cursor: pointer; }
+.rm:hover { background: var(--panel2); } .rm:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rn { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14.5px; } .rd { display: inline-flex; gap: 4px; } .rd i { width: 11px; height: 11px; border-radius: 50%; }
+.rt { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; } .rs { grid-column: 1 / -1; color: var(--soft); font-size: 12.5px; line-height: 1.4; }
+.ckey { display: flex; gap: 14px; flex-wrap: wrap; margin: -2px 2px 4px; font-size: 12.5px; color: var(--soft); } .ckey i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
+body.kiosk .h3bar { left: 8px; bottom: 8px; } body.kiosk .seg button { padding: 10px 14px; }
+@media (max-width: 980px) { .h3d { flex: none; height: clamp(300px, 62vw, 560px); } }
+.h3l.tight { padding: 2px 6px; } .h3l.tight span, .h3l.tight .mv { display: none; }
+@media (max-width: 560px) { .h3l { font-size: 11px; padding: 2px 6px; } .h3d { height: 270px; } }
+@media (orientation: landscape) { body.kiosk .h3d { flex: 1 1 0; height: auto; } }

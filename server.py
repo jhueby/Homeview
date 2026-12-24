@@ -14,9 +14,11 @@ Config (environment, e.g. /etc/homeview/homeview.env):
 """
 from __future__ import annotations
 
+import html
 import ipaddress
 import json
 import os
+import re
 import socket
 import threading
 import time
@@ -103,6 +105,9 @@ def tcp_alive(host: str, port: int, timeout: float = 2.0) -> bool:
 HOUSE_DOMAINS = ("light", "climate", "sensor", "binary_sensor", "media_player", "cover", "lock", "fan")
 HOUSE_BINARY = {"motion", "occupancy", "door", "window", "opening", "presence"}
 HOUSE_SENSOR = {"temperature", "humidity"}
+# A disk, a CPU or a smart plug measures itself, not the air: listed as equipment, never used as the room's temperature.
+EQUIPMENT = re.compile(r"(?:^|[\W_])(?:disk|drive|volume|nvme|ssd|hdd|cpu|gpu|processor|chip|board|plug|socket|router|switch|printer|nozzle|"
+                       r"battery|fridge|freezer|oven|boiler|water)|nas(?:[\W_\d]|$)", re.I)
 
 
 def build_registry():
@@ -136,7 +141,7 @@ def describe(s: dict) -> dict | None:
     """One entity, trimmed to what the page draws."""
     eid, st, a = s["entity_id"], s["state"], s.get("attributes", {})
     dom = eid.split(".")[0]
-    name = a.get("friendly_name") or eid
+    name = html.unescape(a.get("friendly_name") or eid)      # some integrations hand over escaped names (85&quot; TV)
     base = {"id": eid, "name": name, "state": st, "changed": s.get("last_changed")}
     if dom == "light":
         bri = a.get("brightness")
@@ -146,7 +151,8 @@ def describe(s: dict) -> dict | None:
         dc = a.get("device_class")
         if dc not in HOUSE_SENSOR or "battery" in eid:
             return None
-        return {**base, "kind": dc, "value": _num(st), "unit": a.get("unit_of_measurement")}
+        return {**base, "kind": dc, "value": _num(st), "unit": a.get("unit_of_measurement"),
+                **({"equipment": True} if EQUIPMENT.search(f"{eid} {name}") else {})}
     if dom == "binary_sensor":
         dc = a.get("device_class")
         if dc not in HOUSE_BINARY:
@@ -164,6 +170,19 @@ def describe(s: dict) -> dict | None:
     return {**base, "kind": dom}
 
 
+def describe_prop(p: dict, states: dict) -> dict | None:
+    """Something drawn in a room that isn't one of the kinds above (layout.json room "props"): a fireplace, a tree, a fan."""
+    s = states.get(p.get("entity"))
+    if not s:
+        return None
+    v = _num(s["state"])
+    on = v > float(p.get("above", 0)) if v is not None else s["state"] in ("on", "playing", "heat", "cleaning", "open")
+    gone = s["state"] in ("unavailable", "unknown")
+    return {"id": p["entity"], "name": p.get("name") or s.get("attributes", {}).get("friendly_name") or p["entity"], "kind": "prop",
+            "prop": p.get("prop"), "on": on and not gone, "state": "no data" if gone else "on" if on else "off",
+            "changed": s.get("last_changed")}
+
+
 def build_house(states: dict) -> dict:
     cfg = LAYOUT["house"]
     rooms = []
@@ -179,14 +198,15 @@ def build_house(states: dict) -> dict:
             d = describe(states[eid])
             if d:
                 items.append(d)
-        temps = [i["value"] for i in items if i["kind"] == "temperature" and i["value"] is not None]
+        items += [p for p in (describe_prop(p, states) for p in room.get("props", [])) if p]
+        temps = [i["value"] for i in items if i["kind"] == "temperature" and i["value"] is not None and not i.get("equipment")]
         clim = next((i for i in items if i["kind"] == "climate"), None)
         if clim and clim.get("current") is not None:
             temps.insert(0, clim["current"])
-        hums = [i["value"] for i in items if i["kind"] == "humidity" and i["value"] is not None]
+        hums = [i["value"] for i in items if i["kind"] == "humidity" and i["value"] is not None and not i.get("equipment")]
         lights = [i for i in items if i["kind"] == "light"]
         rooms.append({
-            **{k: room[k] for k in ("id", "label", "level", "shape", "type", "tv") if k in room},
+            **{k: room[k] for k in ("id", "label", "level", "shape", "type", "tv", "furniture") if k in room},
             "cameras": [c for c in room.get("cameras", []) if c in states],
             "temp": round(temps[0], 1) if temps else None,
             "humidity": round(hums[0]) if hums else (clim or {}).get("humidity"),
@@ -207,13 +227,14 @@ def build_house(states: dict) -> dict:
     persons = [{"id": p, "name": st(p).get("attributes", {}).get("friendly_name", p), "state": st(p).get("state")}
                for p in g.get("persons", []) if p in states]
     return {
-        "rooms": rooms, "levels": cfg.get("levels") or [], "roofs": cfg.get("roofs") or [],
+        "rooms": rooms, "levels": cfg.get("levels") or [], "roofs": cfg.get("roofs") or [], "chimney": cfg.get("chimney"),
         "unit": unit or weather.get("attributes", {}).get("temperature_unit") or cfg.get("unit") or "°C",
         "weather": {"state": weather.get("state"), "temp": weather.get("attributes", {}).get("temperature"),
                     "unit": weather.get("attributes", {}).get("temperature_unit"),
                     "humidity": weather.get("attributes", {}).get("humidity"),
                     "wind": weather.get("attributes", {}).get("wind_speed")} if weather else None,
         "sun": {"state": sun.get("state"), "elevation": sun.get("attributes", {}).get("elevation"),
+                "azimuth": sun.get("attributes", {}).get("azimuth"),
                 "next_rising": sun.get("attributes", {}).get("next_rising"),
                 "next_setting": sun.get("attributes", {}).get("next_setting")} if sun else None,
         "persons": persons,

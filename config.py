@@ -100,6 +100,11 @@ def settings(cfg: dict) -> dict:
     return s
 
 
+# what static/house3d.js knows how to draw
+FURNITURE = ("bedroom", "spare", "bath", "kitchen", "dining", "living", "entry", "garage", "server", "office", "laundry", "room")
+PROPS = ("fireplace", "tree", "star", "fan")
+
+
 def check(d: dict) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a loaded layout."""
     err, warn = [], []
@@ -117,6 +122,13 @@ def check(d: dict) -> tuple[list[str], list[str]]:
             err.append(f"house.rooms {rid}: level {r['level']!r} isn't in house.levels")
         if r.get("type") not in (None, "door", "yard"):
             err.append(f"house.rooms {rid}: type must be door or yard")
+        if r.get("furniture") not in (None, *FURNITURE):
+            err.append(f"house.rooms {rid}: furniture must be one of {', '.join(FURNITURE)}")
+        for p in r.get("props") or []:
+            if p.get("prop") not in PROPS or not p.get("entity"):
+                err.append(f"house.rooms {rid}: a prop needs an entity, and prop must be one of {', '.join(PROPS)}")
+    if house.get("chimney") is not None and not (isinstance(house["chimney"], list) and len(house["chimney"]) == 4):
+        err.append("house.chimney must be [x, y, w, h]")
     ids = set()
     for n in lab["nodes"]:
         nid = n.get("id")

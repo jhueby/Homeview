@@ -28,12 +28,17 @@ port closed only show up on the network you run it from. Run it on your workstat
 
 ## `house`
 
-The canvas is 1000 x 560 units, with the ground at y = 400. Rooms below that line are drawn underground.
+You draw the house as seen from the front, on a canvas of 1000 x 560 units with the ground at y = 400. Homeview turns that into a 3D cutaway (10 units are about a foot),
+furnishes each room and lights it with your actual lamps, their colour and brightness, the sun and the weather. Rooms below the ground line are drawn underground.
+
+Browsers without WebGL2 get a flat drawing of the same layout, and so does a wall tablet that turns out to be too slow. Add `?flat` to the address to see it.
+`?sky=40,sunny` previews another sun height and weather.
 
 | Key | |
 |---|---|
 | `levels` | `[{id, label, y}]`, top to bottom. `y` places the label on the left edge. The id `outside` keeps a room out of the averages |
 | `roofs` | SVG polygon points, such as `"180,130 480,50 780,130"` |
+| `chimney` | `[x, y, w, h]`, optional |
 | `globals` | `weather`, `sun` and `persons` entity ids |
 | `hide_entities`, `hide_prefixes` | entities to leave out everywhere |
 | `rooms` | see below |
@@ -49,6 +54,10 @@ A room:
 | `cameras` | camera entities to show stills from |
 | `type` | `door` (drawn as a door with a porch light) or `yard`; leave out for a normal room |
 | `tv` | `true` draws a TV that lights up with the room's media player |
+| `furniture` | how to furnish the room: `bedroom`, `spare`, `bath`, `kitchen`, `dining`, `living`, `entry`, `garage`, `server`, `office`, `laundry` or `room`. Guessed from the room's name if you leave it out |
+| `props` | things to draw that follow an entity: `[{"prop": "fireplace", "entity": "switch.fireplace", "name": "Fireplace"}]`. `prop` is `fireplace`, `tree`, `star` (on the tree) or `fan` (on the server rack). For a sensor, `"above": 10` means on when it reads more than 10, handy with a power-metering plug |
+
+Temperature sensors that measure equipment (disks, CPUs, smart plugs and so on, going by their names) are listed under the room but never used as its temperature.
 
 Temperatures use Home Assistant's own unit. `http://<host>:8095/?kiosk` is a House-only page for a wall tablet. Home Assistant may embed it; set `FRAME_ANCESTORS` in
 `homeview.env` if its address differs from `HA_URL`.

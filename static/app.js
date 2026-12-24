@@ -265,15 +265,95 @@ function roomTip(id) {
   const bits_ = [];
   if (r.temp != null) bits_.push(`${num(r.temp, 1)}${unit()}${r.humidity != null ? ` · ${num(r.humidity)}% RH` : ""}`);
   if (r.lights) bits_.push(`💡 ${r.lights_on}/${r.lights} lights on`);
-  if (r.motion) bits_.push("🏃 motion now");
+  if (r.motion) bits_.push("motion now");
+  for (const p of r.items.filter((i) => i.kind === "prop" && i.on)) bits_.push(`${esc(p.name)} on`);
   if (r.media_on) bits_.push("📺 TV on");
   if (r.cameras?.length) bits_.push("📷 camera");
   return `<b>${esc(r.label)}</b><div class="m">${bits_.join("<br>") || "nothing reporting"}</div>`;
 }
 
+// ------------------------------------------------------------------------------------ the house in 3D (static/house3d.js)
+const H3 = { api: null, tried: false, labels: new Map(), temp: false };
+const rgbOf = (css) => { const m = css.match(/hsl\(([\d.]+) ([\d.]+)% ([\d.]+)%\)/).slice(1).map(Number), s = m[1] / 100, l = m[2] / 100, a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map((n) => { const k = (n + m[0] / 30) % 12; return Math.pow(l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)), 2.2); }); };
+const tempTint = (t) => rgbOf(`hsl(${tempHue(t).toFixed(0)} 72% 50%)`);
+
+function start3d(h) {
+  H3.tried = true;
+  const q = new URLSearchParams(location.search), box = $("#h3d"), canvas = $("#housegl");
+  if (q.has("flat") || typeof House3D === "undefined") return;
+  const flat = () => { H3.api = null; box.hidden = true; $("#housesvg").style.display = ""; H.built = false; render(); };
+  try {
+    H3.api = House3D.create({ canvas, house: h, lite: KIOSK || q.has("lite"), still: matchMedia("(prefers-reduced-motion: reduce)").matches, onSlow: flat });
+  } catch (e) { console.error(e); H3.api = null; }
+  if (!H3.api) return;
+  box.hidden = false;
+  $("#housesvg").style.display = "none";
+  const fit = () => { const r = box.getBoundingClientRect(); if (r.width > 1) { H3.api?.resize(r.width, r.height); place3d(); } };
+  new ResizeObserver(fit).observe(box); fit();
+  H3.api.onframe = place3d;
+  const labels = $("#h3labels"); labels.innerHTML = "";
+  for (const r of h.rooms) {
+    const b = document.createElement("button");
+    b.className = "h3l"; b.dataset.id = r.id; labels.appendChild(b); H3.labels.set(r.id, b);
+    b.addEventListener("click", () => select("house", S.sel.house === r.id ? null : r.id));
+    b.addEventListener("mouseenter", (ev) => { H3.api?.hover(r.id); showTip(ev, roomTip(r.id)); });
+    b.addEventListener("mousemove", moveTip);
+    b.addEventListener("mouseleave", () => { H3.api?.hover(null); hideTip(); });
+  }
+  // drag turns the house, a tap picks a room, wheel or pinch zooms
+  const ptr = new Map(); let travel = 0, pinch = 0;
+  const pos = (ev) => { const r = canvas.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  canvas.addEventListener("pointerdown", (ev) => { ptr.set(ev.pointerId, [ev.clientX, ev.clientY]); if (ptr.size === 1) travel = 0; pinch = 0; canvas.setPointerCapture(ev.pointerId); hideTip(); });
+  canvas.addEventListener("pointermove", (ev) => {
+    const was = ptr.get(ev.pointerId);
+    if (!was) { if (ev.pointerType === "mouse") { const id = H3.api?.pick(...pos(ev)); H3.api?.hover(id); canvas.style.cursor = id ? "pointer" : "grab"; id ? showTip(ev, roomTip(id)) : hideTip(); } return; }
+    const dx = ev.clientX - was[0], dy = ev.clientY - was[1]; ptr.set(ev.pointerId, [ev.clientX, ev.clientY]); travel += Math.abs(dx) + Math.abs(dy);
+    if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) H3.api?.zoom(pinch / d); pinch = d; }
+    else if (travel > 6) H3.api?.orbit(dx, ev.pointerType === "mouse" ? dy : 0);
+  });
+  const up = (ev) => { const tap = ptr.size === 1 && travel <= 6 && ev.type === "pointerup"; ptr.delete(ev.pointerId); pinch = 0; if (tap) { const id = H3.api?.pick(...pos(ev)); if (id || S.sel.house) select("house", id && id !== S.sel.house ? id : null); } };
+  canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointerleave", () => { H3.api?.hover(null); hideTip(); });
+  canvas.addEventListener("wheel", (ev) => { if (innerWidth <= 980 && !ev.ctrlKey) return; ev.preventDefault(); H3.api?.zoom(Math.exp(ev.deltaY * 0.0011)); }, { passive: false });
+  box.addEventListener("click", (ev) => {
+    const m = ev.target.closest("[data-h3]");
+    if (m) { H3.temp = m.dataset.h3 === "temp"; H3.api?.mode(H3.temp); for (const b of box.querySelectorAll("[data-h3]")) b.setAttribute("aria-pressed", String(b === m)); $("#h3scale").hidden = !H3.temp; }
+    if (ev.target.closest("#h3home")) H3.api?.home();
+  });
+}
+// pin the labels to their rooms (hovering or opening a room always names it)
+function place3d() {
+  if (!H3.api) return;
+  for (const [id, b] of H3.labels) {
+    const a = H3.api.anchor(id), w = b._w || [40, 0], mine = id === S.sel.house;
+    const tight = !!a?.inside && !mine && a.w < w[0] + 4;                 // no room for the name: the temperature alone, or nothing
+    const show = !!a?.p && (S.sel.house ? mine : !tight || (w[1] > 0 && a.w > w[1])) && !(innerWidth < 560 && !a.inside && !mine);
+    b.classList.toggle("tight", tight);
+    b.style.visibility = show ? "" : "hidden";
+    if (a?.p) b.style.transform = `translate(${a.p[0].toFixed(1)}px,${a.p[1].toFixed(1)}px) translate(-50%,${a.inside || a.below ? "0" : "-100%"})`;
+  }
+  $("#h3home").hidden = !H3.api.moved();
+}
+function render3d(h) {
+  const dbg = S.sky || (() => { const p = new URLSearchParams(location.search).get("sky"); if (!p) return null; const [elevation, weather, azimuth] = p.split(","); return { elevation: +elevation, weather: weather || undefined, azimuth: azimuth ? +azimuth : undefined }; })();
+  H3.api.update(h, S.sel.house, tempTint, dbg);                        // ?sky=40,sunny,150 previews another hour and weather
+  for (const r of h.rooms) {
+    const b = H3.labels.get(r.id); if (!b) continue;
+    const html = `${r.motion ? `<i class="mv" title="Motion now"></i>` : ""}<span>${esc(r.label)}</span>${r.temp != null ? `<b style="color:${tempInk(r.temp)}">${num(r.temp)}°</b>` : ""}`;
+    if (b._html !== html) { b.innerHTML = b._html = html; b.classList.remove("tight"); const full = b.offsetWidth; b.classList.add("tight"); b._w = [full, r.temp != null ? b.offsetWidth : 0]; b.setAttribute("aria-label", `${r.label}${r.temp != null ? `, ${num(r.temp)} degrees` : ""}, ${r.lights_on} lights on`); }
+    b.classList.toggle("sel", S.sel.house === r.id);
+  }
+  const ends = $("#h3scale").querySelectorAll("b"), f = unit() === "°F"; ends[0].textContent = f ? "58°" : "14°"; ends[1].textContent = f ? "82°" : "28°";
+  place3d();
+  $("#hlegend").innerHTML = `<span><i style="background:#7ee0ff;border-radius:50%"></i>someone or something is moving there</span><span>${KIOSK ? "Tap a room" : matchMedia("(pointer: coarse)").matches || innerWidth <= 980 ? "Tap a room to step inside · drag to turn · pinch to zoom" : "Click a room to step inside · drag to turn · scroll to zoom"}</span>`;
+}
+
 function renderHouse() {
   const h = S.data.house;
   if (!h) return;
+  if (!H3.tried) start3d(h);
+  if (H3.api) return render3d(h);
   if (!H.built) buildHouse(h);
   const day = h.sun?.state === "above_horizon";
   $("#sky").setAttribute("fill", day ? "url(#skyDay)" : "url(#skyNight)");
@@ -494,7 +574,7 @@ function houseDrawer() {
   if (!r) return houseOverview(h);
   const items = r.items;
   const clim = items.find((i) => i.kind === "climate");
-  const tempEnt = items.find((i) => i.kind === "temperature");
+  const tempEnt = items.find((i) => i.kind === "temperature" && !i.equipment);
   const lights = items.filter((i) => i.kind === "light");
   const sensors = items.filter((i) => i.kind === "binary");
   const media = items.filter((i) => i.kind === "media");
@@ -521,33 +601,49 @@ function houseDrawer() {
       ${l.on ? `<div class="bar light"><span style="width:${l.bri || 100}%"></span></div><span class="pill on">${l.bri || 100}%</span>` : `<span class="pill off">off</span>`}</div>`).join("");
   if (media.length) bottom += `<h3>Media</h3>` + media.map((m) => `<div class="row"><span class="name">${esc(m.name)}</span>
       <span class="meta">${esc(m.on ? [m.app, m.title].filter(Boolean).join(" · ") || m.state : "off")}</span></div>`).join("");
+  const props = items.filter((i) => i.kind === "prop");
+  if (props.length) bottom += `<h3>Devices</h3>` + props.map((d) => `<div class="row"><span class="name">${esc(d.name)}</span><span class="pill ${d.on ? "on" : "off"}">${esc(d.state)}</span></div>`).join("");
   if (sensors.length) bottom += `<h3>Sensors</h3>` + sensors.map((s) => `<div class="row"><span class="name">${esc(s.name)}</span>
       <span class="pill ${s.on ? "warn" : ""}">${s.on ? "detected" : "clear"}</span><span class="meta">${ago(s.changed)}</span></div>`).join("");
   const others = items.filter((i) => i.kind === "temperature" && i !== tempEnt);
-  if (others.length) bottom += `<h3>Other sensors</h3>` + others.map((s) => `<div class="row"><span class="name">${esc(s.name)}</span><span class="meta">${num(s.value, 1)}${esc(s.unit || "")}</span></div>`).join("");
+  if (others.length) bottom += `<h3>${others.every((s) => s.equipment) ? "Equipment temperatures" : "Other sensors"}</h3>` + others.map((s) => `<div class="row"><span class="name">${esc(s.name)}</span><span class="meta">${num(s.value, 1)}${esc(s.unit || "")}</span></div>`).join("");
   if (!items.length && !r.cameras.length) bottom += `<div class="hint" style="margin-top:14px">Nothing in Home Assistant is assigned to this room yet.</div>`;
   return { top, charts, bottom };
 }
 
 function houseOverview(h) {
-  const lv = (level) => h.rooms.filter((r) => r.level === level && r.temp != null).map((r) => r.temp);
+  const levels = (h.levels || []).map((l) => [l.id, l.label]); if (h.rooms.some((r) => !levels.some(([id]) => id === (r.level || "")))) levels.push(["", "Rooms"]);
   const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
-  const floors = (h.levels || []).filter((l) => l.id !== "outside").map((l) => [l.label, lv(l.id)]);
-  let top = `<h2>House</h2><div class="sub">${floors.length} floor${floors.length === 1 ? "" : "s"} · click a room for details</div>`;
-  top += `<h3>Temperature by floor</h3>` + floors.map(([name, t]) => {
-    const a = avg(t);
-    return `<div class="row"><span class="name">${esc(name)}</span><div class="bar"><span style="width:${a ? Math.min(100, ((inF(a) - 55) / 30) * 100) : 0}%;background:${tempInk(a)}"></span></div>
-      <span class="meta" style="color:${tempInk(a)}">${a != null ? `${num(a, 1)}${unit()}` : "no sensor"}</span></div>`;
-  }).join("");
-  const on = h.rooms.flatMap((r) => r.items.filter((i) => i.kind === "light" && i.on).map((i) => ({ ...i, room: r.label })));
-  top += `<h3>Lights on (${on.length})</h3>` + (on.length ? on.map((l) => `<div class="row"><span class="name">${esc(l.name)}</span><span class="meta">${esc(l.room)} · ${l.bri || 100}%</span></div>`).join("")
-    : `<div class="hint">All off.</div>`);
-  const motion = h.rooms.filter((r) => r.motion);
-  top += `<h3>Motion</h3>` + (motion.length ? motion.map((r) => `<div class="row"><span class="name">${esc(r.label)}</span><span class="pill warn">now</span></div>`).join("") : `<div class="hint">Quiet.</div>`);
-  if (h.weather) top += `<h3>Outside</h3><dl class="kv"><dt>Now</dt><dd>${weatherIcon(h.weather.state)} ${esc(prettyWeather(h.weather.state))}, ${num(h.weather.temp)}°</dd>
+  const home = (h.persons || []).filter((p) => p.state === "home").map((p) => esc(p.name)), move = h.rooms.filter((r) => r.motion).map((r) => esc(r.label));
+  const sum = [home.length ? `${home.join(" and ")} ${home.length > 1 ? "are" : "is"} home` : h.persons?.length ? "Nobody is home" : "", h.lights_on_total ? `${h.lights_on_total} light${h.lights_on_total > 1 ? "s" : ""} on` : "all lights off", move.length ? `motion in ${move.join(" and ")}` : "no motion"].filter(Boolean).join(", ");
+  let top = `<h2>House</h2><p class="lede">${sum[0].toUpperCase()}${sum.slice(1)}.</p>`;
+  const clim = h.rooms.flatMap((r) => r.items).find((i) => i.kind === "climate");
+  if (clim) {
+    const set = clim.low != null ? `${num(clim.low)}–${num(clim.high)}°` : clim.target != null ? `${num(clim.target)}°` : "";
+    const act = { heating: "Heating", cooling: "Cooling", idle: "Resting", off: "Off", fan: "Fan only" }[clim.action] || clim.mode;
+    top += `<div class="thermo ${esc(clim.action || "")}"><span class="t">${num(clim.current)}°</span><span><b>${esc(act)}</b><br>${set ? `Holding ${set}` : esc(clim.mode)}</span></div>`;
+  }
+  // one row a room, grouped by floor; the dots are the lamps in their real colours
+  const row = (r) => {
+    const on = r.items.filter((i) => i.kind === "light" && i.on), extra = r.items.filter((i) => (i.kind === "prop" || i.kind === "media") && i.on).map((i) => i.prop ? i.name : "TV on");
+    const dots = on.slice(0, 5).map((l) => `<i style="background:rgb(${(l.rgb || [255, 214, 160]).map(Number).join(",")});opacity:${(0.45 + 0.55 * (l.bri || 100) / 100).toFixed(2)}" title="${esc(l.name)} ${l.bri || 100}%"></i>`).join("");
+    const note = [on.map((l) => `${esc(l.name)} ${l.bri || 100}%`).join(", "), ...extra.map(esc)].filter(Boolean).join(", ") || (r.lights ? "Lights off" : r.items.length || r.cameras.length ? "" : "Nothing connected");
+    return `<button class="rm" data-room="${esc(r.id)}"><span class="rn">${r.motion ? `<i class="mv" title="Motion now"></i>` : ""}${esc(r.label)}</span><span class="rd">${dots}</span><span class="rt" style="color:${r.temp != null ? tempInk(r.temp) : "var(--dim)"}">${r.temp != null ? `${num(r.temp, 1)}°` : ""}</span>${note ? `<span class="rs">${note}</span>` : ""}</button>`;
+  };
+  for (const [id, label] of levels) {
+    const rs = h.rooms.filter((r) => (r.level || "") === id); if (!rs.length) continue;
+    const a = avg(rs.filter((r) => r.temp != null).map((r) => r.temp));
+    top += `<h3><span>${esc(label)}</span>${a != null ? `<span style="color:${tempInk(a)}">${num(a, 1)}${unit()}</span>` : ""}</h3>${rs.map(row).join("")}`;
+  }
+  // the last day in every room that has its own sensor
+  const colors = ["#58a6ff", "#f0883e", "#e6ecf5", "#b48cf2"], series = h.rooms.filter((r) => r.level !== "outside" && r.temp != null)
+    .map((r) => ({ r, e: r.items.find((i) => i.kind === "temperature" && !i.equipment) })).filter((x) => x.e).slice(0, 4).map((x, i) => ({ src: "ha", entity: x.e.id, color: colors[i], label: x.r.label, now: x.r.temp }));
+  const charts = series.length ? `<h3><span>Room temperatures</span> ${ranges()}</h3><div class="multi">${chart("", series, unit())}<div class="ckey">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.label)} <b>${num(s.now, 1)}°</b></span>`).join("")}</div></div>` : "";
+  let bottom = "";
+  if (h.weather) bottom += `<h3>Weather</h3><dl class="kv"><dt>Now</dt><dd>${weatherIcon(h.weather.state)} ${esc(prettyWeather(h.weather.state))}, ${num(h.weather.temp)}°</dd>
     ${h.weather.humidity != null ? `<dt>Humidity</dt><dd>${num(h.weather.humidity)}%</dd>` : ""}
     ${h.sun?.next_setting ? `<dt>${h.sun.state === "above_horizon" ? "Sunset" : "Sunrise"}</dt><dd>${new Date(h.sun.state === "above_horizon" ? h.sun.next_setting : h.sun.next_rising).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</dd>` : ""}</dl>`;
-  return { top };
+  return { top, charts, bottom, chartKey: series.map((s) => s.entity).join() };
 }
 
 // ------------------------------------------------------------------------------------ lab drawer
@@ -785,7 +881,8 @@ function drawChart(c, cfg, data) {
   svg.innerHTML = html;
   const last = data.map((pts) => pts.length ? pts[pts.length - 1][1] : null);
   const vals = data[0].map((p) => p[1]);
-  head.textContent = `${last.map((v) => fmtVal(v, cfg.unit, cfg.fmt)).join(" / ")}   ·   ${fmtVal(Math.min(...vals), cfg.unit, cfg.fmt)}–${fmtVal(Math.max(...vals), cfg.unit, cfg.fmt)}`;
+  const span = last.length > 2 ? all.map((p) => p[1]) : vals;
+  head.textContent = `${last.length > 2 ? "Range " : `${last.map((v) => fmtVal(v, cfg.unit, cfg.fmt)).join(" / ")}   ·   `}${fmtVal(Math.min(...span), cfg.unit, cfg.fmt)}–${fmtVal(Math.max(...span), cfg.unit, cfg.fmt)}`;
   const xh = svg.querySelector(".xh");
   svg.onmousemove = (ev) => {
     const rect = svg.getBoundingClientRect();
@@ -800,6 +897,8 @@ function drawChart(c, cfg, data) {
 
 // ------------------------------------------------------------------------------------ events
 document.addEventListener("click", (ev) => {
+  const rm = ev.target.closest("[data-room]");
+  if (rm) { select("house", rm.dataset.room); return; }
   const t = ev.target.closest("[data-back],[data-shost],[data-allports],[data-netall],[data-fwdscan],[data-tab],[data-hours],[data-guest],[data-stopped],[data-node],[data-go],[data-tabgo]");
   if (!t) return;
   if (t.dataset.back !== undefined) return select(S.tab, null);
